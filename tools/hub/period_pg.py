@@ -222,6 +222,12 @@ body:has(.cy)>h1:first-child{display:none}
 </style>"""
 
 
+def confirm_js(form_id, pt, en, lang):
+    """Pede confirmação antes de submeter um formulário destrutivo (texto em <script>, traduzível)."""
+    return '<script>(function(){var f=document.getElementById(%s);if(f)f.addEventListener("submit",function(e){if(!confirm(%s))e.preventDefault()})})()</script>' % (
+        json.dumps(form_id), json.dumps(_t(lang, pt, en), ensure_ascii=False))
+
+
 def mascot_bar(state, pt, en, lang, extra=""):
     return '<div class="pgbox"><span class="pgm">%s</span><div><p>%s</p>%s</div></div>' % (pg(state, 130), E(_t(lang, pt, en)), extra)
 
@@ -238,7 +244,8 @@ def profile_page(profile, lang, msg="", q=None):
             opts = '<a class="lnk" href="/finance/period?tab=profile&redo=1">📝 %s</a>' % E(L("Perfil de saúde do Pingo", "Pingo health profile"))
             for k, v in TESTS.items():
                 opts += '<a class="lnk" href="/finance/period?tab=care&t=%s">%s %s</a>' % (k, v[0], E(L(v[1], v[2])))
-            opts += '<form method="post" action="/finance/period/profile" style="display:inline"><input type="hidden" name="clear" value="1"><button style="background:#7a3030">%s</button></form>' % E(L("Apagar o meu perfil de saúde", "Delete my health profile"))
+            opts += '<form method="post" action="/finance/period/profile" style="display:inline" id="delprof0"><input type="hidden" name="clear" value="1"><button style="background:#7a3030">%s</button></form>' % E(L("Apagar o meu perfil de saúde", "Delete my health profile"))
+            opts += confirm_js("delprof0", "Apagar o perfil de saúde? O Pingo deixa de usar estas respostas.", "Delete the health profile? Pingo will stop using these answers.", lang)
             body = '<div class="box"><h3>%s</h3><div class="row">%s</div><p><a class="lnk" href="/finance/period?tab=profile">‹ %s</a></p></div>' % (E(L("Qual queres repor?", "Which one do you want to reset?")), opts, E(L("Voltar", "Back")))
         else:
             body = '<div class="box"><a class="lnk" href="/finance/period?tab=profile&reset=1">🔄 %s</a></div>' % E(L("Repor questionários", "Reset questionnaires"))
@@ -267,7 +274,8 @@ nx.onclick=function(){if(i<qs.length-1){i++;show()}};pv.onclick=function(){if(i>
             + '<form method="post" action="/finance/period/profile" class="box"><div class="pgbar"><i id="pgb"></i></div><div class="mut" id="pgc"></div>'
             + "".join(qs)
             + '<div class="pgnav"><button type="button" id="pgp">%s</button><button type="button" id="pgn">%s</button><button id="pgs">%s</button></div></form>' % (E(L("Anterior", "Back")), E(L("Seguinte", "Next")), E(L("Guardar 🐧", "Save 🐧")))
-            + '<form method="post" action="/finance/period/profile" class="box"><input type="hidden" name="clear" value="1"><button style="background:#7a3030">%s</button></form>' % E(L("Apagar o meu perfil de saúde", "Delete my health profile"))
+            + '<form method="post" action="/finance/period/profile" class="box" id="delprof"><input type="hidden" name="clear" value="1"><button style="background:#7a3030">%s</button></form>' % E(L("Apagar o meu perfil de saúde", "Delete my health profile"))
+            + confirm_js("delprof", "Apagar o perfil de saúde? O Pingo deixa de usar estas respostas.", "Delete the health profile? Pingo will stop using these answers.", lang)
             + '<p class="aviso">%s</p>' % E(L("Estas respostas ficam só na tua conta. Quando perguntas algo ao Pingo, um resumo delas é enviado ao motor de IA para personalizar a resposta, e mais nada. Não substitui o médico.",
                                               "These answers stay in your account. When you ask Pingo something, a summary is sent to the AI engine to personalise the reply, and nothing else. It does not replace a doctor."))
             + js.replace('__Q__', json.dumps({k: pg(k, 120) for k in ('hello', 'quiz', 'happy')})))
@@ -364,6 +372,8 @@ def parse_import(text):
     import datetime
     maps = _lists()
     text = (text or "").strip().lstrip("﻿")
+    if not text:
+        return {}
     recs = []
     if text[:1] in "[{":
         j = json.loads(text)
@@ -401,7 +411,9 @@ def parse_import(text):
             b = iso(en) or a + datetime.timedelta(days=4)
             if 0 <= (b - a).days <= 15:
                 for i in range((b - a).days + 1):
-                    out.setdefault((a + datetime.timedelta(days=i)).isoformat(), {"flow": "média", "sym": []})
+                    dd = a + datetime.timedelta(days=i)
+                    if dd <= datetime.date.today():
+                        out.setdefault(dd.isoformat(), {"flow": "média", "sym": []})
             continue
         dt = iso(nr.get("date") or nr.get("data") or nr.get("day") or nr.get("dia"))
         if not dt or dt > datetime.date.today():

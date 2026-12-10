@@ -4,7 +4,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Canoruss/odysseus-kit?include_prereleases)](../../releases)
-![Android](https://img.shields.io/badge/Android-1.58-3ddc84)
+![Android](https://img.shields.io/badge/Android-1.59-3ddc84)
 ![Desktop](https://img.shields.io/badge/Desktop-0.3.5-blue)
 ![Extension](https://img.shields.io/badge/Extens%C3%A3o-0.13.1-orange)
 ![Languages](https://img.shields.io/badge/UI-English%20%C2%B7%20Portugu%C3%AAs-lightgrey)
@@ -19,11 +19,11 @@
 
 | | App | Versão | Download |
 |---|---|---|---|
-| 🪟 | **Windows** | 0.3.5 | [Instalador (.exe)](https://github.com/Canoruss/odysseus-kit/releases/download/apps-0.3.5-android-1.55/Odysseus_0.3.5_x64-setup.exe) |
-| 🐧 | **Linux** | 0.3.5 | [AppImage](https://github.com/Canoruss/odysseus-kit/releases/download/apps-0.3.5-android-1.55/Odysseus_0.3.5_amd64.AppImage) · [.deb](https://github.com/Canoruss/odysseus-kit/releases/download/apps-0.3.5-android-1.55/Odysseus_0.3.5_amd64.deb) |
-| 🤖 | **Android** | 1.58 | [Odysseus-1.58.apk](https://github.com/Canoruss/odysseus-kit/releases/download/android-v1.58/Odysseus-1.58.apk) · [SHA-256](https://github.com/Canoruss/odysseus-kit/releases/download/android-v1.58/SHA256SUMS) |
-| 🧩 | **Extensão Chrome / Edge** | 0.13.1 | [ZIP](https://github.com/Canoruss/odysseus-kit/releases/download/apps-0.3.5-android-1.55/odysseus-extension-0.13.1.zip) · [guia](docs/EXTENSION.pt.md) |
-| 🖥️ | **Ferramentas do servidor (KIT)** | 1.7.1 | [Última release](../../releases/latest) · [instalação](docs/INSTALL.pt.md) |
+| 🪟 | **Windows** | 0.3.5 | [Instalador (.exe)](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_x64-setup.exe) |
+| 🐧 | **Linux** | 0.3.5 | [AppImage](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_amd64.AppImage) · [.deb](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_amd64.deb) |
+| 🤖 | **Android** | 1.59 | [Odysseus-1.59.apk](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus-1.59.apk) · [SHA-256](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/SHA256SUMS) |
+| 🧩 | **Extensão Chrome / Edge** | 0.13.1 | [ZIP](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/odysseus-extension-0.13.1.zip) · [guia](docs/EXTENSION.pt.md) |
+| 🖥️ | **Ferramentas do servidor (KIT)** | 1.8.0 | [Última release](../../releases/latest) · [instalação](docs/INSTALL.pt.md) |
 
 As apps ligam-se ao **teu** servidor Odysseus; não o substituem. Ainda não tens servidor? Segue o [guia gratuito para a cloud](docs/ORACLE.pt.md) ou [instala num servidor existente](docs/INSTALL.pt.md).
 
@@ -48,7 +48,7 @@ As apps ligam-se ao **teu** servidor Odysseus; não o substituem. Ainda não ten
 
 | Ferramenta de prompts | App Android |
 |---|---|
-| ![Ferramenta Prompts](docs/img/prompts.png) | <img src="docs/img/android-setup.png" alt="Ecrã de configuração da app Android 1.58" width="220"> |
+| ![Ferramenta Prompts](docs/img/prompts.png) | <img src="docs/img/android-setup.png" alt="Ecrã de configuração da app Android 1.59" width="220"> |
 | Transforma uma ideia num prompt. | Widgets, lembretes, tradutor, voz, bloqueio por impressão digital e um agente no telemóvel que pergunta antes de ações sensíveis. |
 
 ### Extensão do browser
@@ -59,8 +59,9 @@ Painel lateral com Chat, Guia da página e modo Agente.
 
 ## Novidades
 
+- **KIT 1.8.0** (2026-12-10): novas abas Diário e Organizar e-mail, Finanças renovadas, calendário das Faturas, análise e exportação CSV da Glicose (dados só do dono), relatório do Ciclo para o médico, melhorias no Foco/Jogos/Compor/Rotina. Lista completa em [CHANGELOG.pt.md](CHANGELOG.pt.md).
 - **Aba Estado** (KIT 1.7.1): janela flutuante com o uso dos modelos para todos; disco, RAM, swap, CPU, contentores e backups para o dono.
-- **Android 1.58**: voz e política em Rust, agente que confirma ações sensíveis. Código em [`android/`](android/) e [`voice-core/`](voice-core/).
+- **Android 1.59**: lógica da app (voz, avisos, agente, política de segurança e guarda de sessão) em Rust, mais rápida e estável; agente que confirma ações sensíveis. Código em [`android/`](android/) e [`voice-core/`](voice-core/).
 - **Desktop 0.3.5**: versão testada em Windows, com menu na bandeja e atualização automática. Código em [`desktop/`](desktop/).
 - **Extensão 0.13.1**: Guia da página, modo agente e histórico. Código em [`extension/`](extension/).
 
@@ -141,9 +142,9 @@ A app Android é uma casca à volta do **teu** Odysseus: mostra o que o teu serv
 
 | # | Opção | O que recebe | Onde |
 |---|---|---|---|
-| 1 | **App Windows (.exe)** | Cliente de computador com assistente («tenho servidor» / «não tenho»), ícone na bandeja, atualização automática | [Release 0.3.5](https://github.com/Canoruss/odysseus-kit/releases/tag/apps-0.3.5-android-1.55) |
-| 2 | **App Linux (.AppImage / .deb)** | O mesmo cliente para Linux | [Release 0.3.5](https://github.com/Canoruss/odysseus-kit/releases/tag/apps-0.3.5-android-1.55) |
-| 3 | **App Android (.apk)** | Cliente móvel, atualizações dentro da app | [Android 1.58](../../releases/tag/android-v1.58) / [docs/APK.pt.md](docs/APK.pt.md) |
+| 1 | **App Windows (.exe)** | Cliente de computador com assistente («tenho servidor» / «não tenho»), ícone na bandeja, atualização automática | [Release 0.3.5](https://github.com/Canoruss/odysseus-kit/releases/tag/v1.8.0) |
+| 2 | **App Linux (.AppImage / .deb)** | O mesmo cliente para Linux | [Release 0.3.5](https://github.com/Canoruss/odysseus-kit/releases/tag/v1.8.0) |
+| 3 | **App Android (.apk)** | Cliente móvel, atualizações dentro da app | [Android 1.59](../../releases/tag/v1.8.0) / [docs/APK.pt.md](docs/APK.pt.md) |
 | 4 | **Instalação por script num servidor cloud** | Odysseus + KIT completos num só comando (Oracle Always Free, qualquer VPS Ubuntu/Debian) | [Início rápido](#início-rápido) |
 
 As apps precisam de um servidor Odysseus (opção 4, ou o seu). O código do cliente de computador está em [`desktop/`](desktop/); para correr o instalador no seu PC use `install/install.sh --local`. As ações do desktop (atualizar, recarregar, mudar servidor) estão em **Definições → Sistema → Odysseus Desktop** e no menu da bandeja.
@@ -188,7 +189,7 @@ Um painel lateral para Chrome/Edge que fala com o teu servidor: chat com a pági
 
 ## Descarregar a app Android
 
-Não precisas de compilar: descarrega a **[Odysseus-1.58.apk](https://github.com/Canoruss/odysseus-kit/releases/download/android-v1.58/Odysseus-1.58.apk)** ([SHA-256](https://github.com/Canoruss/odysseus-kit/releases/download/android-v1.58/SHA256SUMS)). O código-fonte e o guia de compilação estão em [`android/`](android/) e [docs/APK.pt.md](docs/APK.pt.md).
+Não precisas de compilar: descarrega a **[Odysseus-1.59.apk](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus-1.59.apk)** ([SHA-256](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/SHA256SUMS)). O código-fonte e o guia de compilação estão em [`android/`](android/) e [docs/APK.pt.md](docs/APK.pt.md).
 
 1. Descarrega-a no telemóvel e instala-a (permite "instalar apps desconhecidas" quando o Android pedir).
 2. Abre-a, escolhe o idioma, escreve o endereço do teu Odysseus e toca em **Testar ligação**.

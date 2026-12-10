@@ -1,9 +1,10 @@
 """Ciclo (núcleo): dados, previsões, fases, estatísticas, PIN, exportação e gravação.
 A interface está em period_ui.py. Dados por utilizador em period-<user>.json (0600).
 As previsões são estimativas e não substituem contraceção nem consulta médica."""
-import csv, datetime, hashlib, hmac, io, json, os, re, secrets, threading, time
-DIR = os.path.dirname(os.path.abspath(__file__))
-LOCK = threading.Lock()
+import csv, datetime, hashlib, hmac, io, json, math, os, re, secrets, threading, time
+try: from kitconfig import HUB as DIR   # pasta de dados (config hub_dir)
+except ImportError: DIR = os.path.dirname(os.path.abspath(__file__))
+LOCK = threading.RLock()   # um pedido de cada vez por processo: evita perder gravações seguidas
 FLOW = [("", "—"), ("manchas", "Manchas"), ("leve", "Leve"), ("média", "Média"), ("intensa", "Intensa")]
 SYMPTOMS = ["Cólicas", "Dor de cabeça", "Seios sensíveis", "Acne", "Inchaço", "Cansaço", "Irritabilidade", "Dor nas costas",
             "Mais apetite", "Náuseas", "Insónias", "Desejo de doces", "Tonturas", "Dores musculares", "Libido alta"]
@@ -30,10 +31,22 @@ def _f(user):
 
 
 def load(user):
+    path = _f(user)
     try:
-        d = json.load(open(_f(user)))
-    except Exception:
+        with open(path) as fh:
+            d = json.load(fh)
+        if not isinstance(d, dict):
+            raise ValueError
+    except FileNotFoundError:
         d = {}
+    except Exception:
+        # Ficheiro existe mas não se lê: guarda uma cópia antes de a próxima gravação o substituir.
+        d = {}
+        try:
+            import shutil
+            shutil.copy2(path, path + ".corrupt-" + datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
+        except OSError:
+            pass
     d.setdefault("days", {})
     st = d.setdefault("settings", {})
     if "takes_pill" not in st:   # contas antigas: so quem ja usava a pilula
@@ -97,9 +110,15 @@ def predict(days, today, st=None):
         cyc = int(st.get("cycle", cyc))
     per = round(sum(lens[-6:]) / len(lens[-6:])) if lens else int(st.get("period", DEFAULT_PERIOD))
     per = max(2, min(10, per))
+    # Intervalo de previsão: desvio-padrão dos últimos ciclos (mín. 1, máx. 10 dias). Sem 2 ciclos, não há intervalo.
+    spread = None
+    if len(gaps) >= 2 and not st.get("cycle_fixed"):
+        g = gaps[-6:]
+        mu = sum(g) / len(g)
+        spread = max(1, min(10, round(math.sqrt(sum((x - mu) ** 2 for x in g) / len(g)))))
     info = {"cycle": cyc, "period": per, "n": len(rs), "runs": rs[-6:][::-1], "next": None, "late": 0,
             "ongoing": None, "ov": None, "fert": None, "pms": None, "starts": [], "last": starts[-1] if starts else None,
-            "known": bool(gaps)}
+            "known": bool(gaps), "spread": spread, "band": None}
     if rs and rs[-1][1] == today and days.get(today.isoformat(), {}).get("flow"):
         info["ongoing"] = (today - rs[-1][0]).days + 1
     if rs:
@@ -109,6 +128,8 @@ def predict(days, today, st=None):
             base = exp
         elif exp >= today:
             info["next"] = base = exp
+            if spread:
+                info["band"] = (exp - datetime.timedelta(days=spread), exp + datetime.timedelta(days=spread))
         else:
             info["late"] = (today - exp).days
         if base:
@@ -165,6 +186,56 @@ def phase(info, today):
     return "lutea", day
 
 
+PHASE_KEYS = ["menstrual", "folicular", "ovulatoria", "lutea"]
+
+
+def _phase_key(day, cyc, per):
+    """Fase para o dia n do ciclo (mesma regra de phase())."""
+    if day <= per:
+        return "menstrual"
+    ov_day = cyc - LUTEAL + 1
+    if day < ov_day - 1:
+        return "folicular"
+    if day <= ov_day + 1:
+        return "ovulatoria"
+    return "lutea"
+
+
+def sym_by_phase(days, rs, cyc, per):
+    """Sintomas mais frequentes em cada fase, com base nos dias registados (top 3 por fase)."""
+    starts = [r[0] for r in rs]
+    out = {k: {} for k in PHASE_KEYS}
+    for k, v in days.items():
+        dt = _d(k)
+        if not dt or not v.get("sym"):
+            continue
+        prev = [x for x in starts if x <= dt]
+        if not prev:
+            continue
+        day = (dt - prev[-1]).days + 1
+        if day > 60:
+            continue
+        ph = _phase_key(day, cyc, per)
+        for sy in v["sym"]:
+            out[ph][sy] = out[ph].get(sy, 0) + 1
+    return {ph: sorted(c.items(), key=lambda x: -x[1])[:3] for ph, c in out.items()}
+
+
+def pre_sym(days, rs):
+    """Sintomas registados 1 a 5 dias antes de um início de período (top 5). Só conta dias com sintomas."""
+    starts = [r[0] for r in rs]
+    out = {}
+    for k, v in days.items():
+        dt = _d(k)
+        if not dt or not v.get("sym"):
+            continue
+        nxt = [x for x in starts if x > dt]
+        if nxt and 1 <= (nxt[0] - dt).days <= 5:
+            for sy in v["sym"]:
+                out[sy] = out.get(sy, 0) + 1
+    return sorted(out.items(), key=lambda x: -x[1])[:5]
+
+
 def stats(days, today):
     rs = runs(days)
     starts = [r[0] for r in rs]
@@ -183,10 +254,18 @@ def stats(days, today):
         streak += 1
         dt -= datetime.timedelta(days=1)
     ok = [c for c in cycles if 18 <= c <= 60]
-    return {"cycles": cycles[-12:], "lens": lens[-12:], "avg": round(sum(ok) / len(ok), 1) if ok else None,
+    avg_len = round(sum(lens[-6:]) / len(lens[-6:])) if lens else DEFAULT_PERIOD
+    avg_cyc = round(sum(ok) / len(ok)) if ok else DEFAULT_CYCLE
+    sd = None
+    if len(ok) >= 2:
+        mu = sum(ok) / len(ok)
+        sd = round(math.sqrt(sum((x - mu) ** 2 for x in ok) / len(ok)), 1)
+    return {"cycles": cycles[-12:], "lens": lens[-12:], "avg": round(sum(ok) / len(ok), 1) if ok else None, "sd": sd,
+            "phases": sym_by_phase(days, rs, max(21, min(45, avg_cyc)), max(2, min(10, avg_len))),
             "min": min(ok) if ok else None, "max": max(ok) if ok else None,
             "regular": bool(ok) and (max(ok) - min(ok)) <= 7 and len(ok) >= 2,
             "sym": sorted(sym.items(), key=lambda x: -x[1])[:5], "mood": sorted(mood.items(), key=lambda x: -x[1])[:3],
+            "pre": pre_sym(days, rs),
             "streak": streak, "logged": len(days)}
 
 
@@ -258,7 +337,31 @@ def set_pin(d, pin):
 
 
 # ---- exportação ----
+def ics(user, today=None):
+    """Calendário ICS com as próximas 4 menstruações previstas e as janelas férteis. Não inclui sintomas nem notas."""
+    d = load(user)
+    today = today or datetime.date.today()
+    info = predict(d["days"], today, d["settings"])
+    en = d["settings"].get("lang") == "en"
+    now = datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ciclo//PT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
+
+    def ev(uid, start, end, summary):
+        out.extend(["BEGIN:VEVENT", "UID:%s-%s@ciclo" % (uid, start.strftime("%Y%m%d")), "DTSTAMP:" + now,
+                    "DTSTART;VALUE=DATE:" + start.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + end.strftime("%Y%m%d"),
+                    "SUMMARY:" + summary, "TRANSP:TRANSPARENT", "END:VEVENT"])
+
+    for b in info["starts"]:
+        ev("per", b, b + datetime.timedelta(days=info["period"]), "Expected period" if en else "Menstruação prevista")
+        ov = b - datetime.timedelta(days=LUTEAL)
+        ev("fert", ov - datetime.timedelta(days=5), ov + datetime.timedelta(days=2), "Fertile window (estimated)" if en else "Janela fértil (estimada)")
+    out.append("END:VCALENDAR")
+    return "\r\n".join(out) + "\r\n"
+
+
 def export(user, fmt):
+    if fmt == "ics":
+        return "text/calendar; charset=utf-8", ics(user)
     d = load(user)
     if fmt == "csv":
         out = io.StringIO()
@@ -289,6 +392,11 @@ def _lang(cookie):
 
 def post(user, path, f, cookie=""):
     """Devolve (mensagem, cabeçalhos extra). Guarda o idioma da pessoa para os lembretes."""
+    with LOCK:
+        return _post(user, path, f, cookie)
+
+
+def _post(user, path, f, cookie=""):
     d = load(user)
     lang = _lang(cookie)
     if lang:
@@ -305,10 +413,10 @@ def post(user, path, f, cookie=""):
         if path == "/period/log":
             dt = _d(f.get("date", ""))
             if not dt or dt > today or dt < today - datetime.timedelta(days=3 * 365):
-                raise ValueError
+                return "A data tem de ser hoje ou anterior (até 3 anos).", {}
             flow = f.get("flow", "")
             if flow not in [v for v, _ in FLOW]:
-                raise ValueError
+                return "Escolhe um tipo de fluxo válido.", {}
             e = {"flow": flow, "sym": [s for i, s in enumerate(SYMPTOMS) if f.get("s%d" % i) == "1"]}
             pick = lambda pre, lst: [s for i, s in enumerate(lst) if f.get("%s%d" % (pre, i)) == "1"]
             moods = [m for m in pick("m", MOODS[1:])]
@@ -341,6 +449,17 @@ def post(user, path, f, cookie=""):
             else:
                 d["days"][key] = e
             msg = "Registo guardado."
+        elif path == "/period/quick":
+            if f.get("act") != "start":
+                return "Ação desconhecida.", {}
+            flow = f.get("flow") or "média"
+            if flow not in ("manchas", "leve", "média", "intensa"):
+                return "Escolhe um tipo de fluxo válido.", {}
+            e = d["days"].setdefault(today.isoformat(), {"flow": "", "sym": []})
+            if e.get("flow"):
+                return "Hoje já está marcado como dia de período.", {}
+            e["flow"] = flow
+            msg = "Início do período registado para hoje."
         elif path == "/period/dates":
             sel = {x for x in f.get("sel", "").split(",") if _d(x)}
             lo, _, hi = f.get("scope", "").partition(",")
@@ -449,7 +568,7 @@ def post(user, path, f, cookie=""):
         else:
             return "Pedido desconhecido.", {}
     except (KeyError, ValueError, TypeError):
-        return "Dados inválidos.", {}
+        return "Algum valor não é válido. Confirma a temperatura (34 a 42 °C), o peso (25 a 300 kg), o ciclo (21 a 45 dias) e o período (2 a 10 dias).", {}
     with LOCK:
         save(user, d)
     return msg, hdr

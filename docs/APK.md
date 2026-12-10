@@ -14,7 +14,7 @@ The server address **is no longer embedded in the APK**: when you open the app f
 
 ## Building
 
-Source version: **1.58** (versionCode 63). Requirements: JDK 21, Android SDK (platform 35 and build-tools), Node 20+, and Rust with the Android NDK 27 (for the voice/policy library in `voice-core/`).
+Source version: **1.59** (versionCode 64). Requirements: JDK 21, Android SDK (platform 35 and build-tools), Node 20+, and Rust with the Android NDK 27 (for the voice/policy library in `voice-core/`).
 
 0a. `bash scripts/build-voice.sh` builds `voice-core/` and copies the `.so` files into `android/app/src/main/jniLibs/`.
 

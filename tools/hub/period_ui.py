@@ -96,6 +96,21 @@ CSS = """<style>
 .cy .eg .ed{padding:9px 0;border-radius:50%;border:2px solid #d46a6a;background:transparent;color:#eee}.cy .eg .ed.on{background:#c0392b}.cy .eg .ed:disabled{opacity:.3;border-color:#555}
 .cy .mh{font-weight:600;margin:10px 0 4px}
 .cy .aviso{font-size:.8em;color:#aaa;margin-top:12px}
+.cy .kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0}
+.cy .kpi{background:#262a31;border-radius:12px;padding:8px 6px;text-align:center;border-top:3px solid var(--c,#4a7bd0);min-width:0}
+.cy .kpi small{display:block;color:#aaa;font-size:.7em;line-height:1.2}.cy .kpi b{display:block;font-size:.95em;margin-top:3px;line-height:1.2}
+.cy .kpi em{display:block;font-style:normal;color:#aaa;font-size:.68em;margin-top:2px}
+.cy .quick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.cy .quick form{margin:0;flex:1 1 auto}.cy .quick button{width:100%;padding:12px 8px;font-size:1em}
+.cy .quick .fl{display:flex;gap:4px;flex-wrap:wrap}.cy .quick .fl label{flex:1 1 auto}
+.cy .quick .fl input{position:absolute;opacity:0;pointer-events:none}
+.cy .quick .fl span{display:block;text-align:center;padding:9px 6px;border-radius:10px;background:#23272e;border:2px solid transparent;font-size:.85em;cursor:pointer}
+.cy .quick .fl input:checked+span{border-color:#e57373;background:#4a2530}
+.cy.th-claro .kpi,.cy.th-claro .quick .fl span{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}.cy.th-claro .kpi em{color:#7a6c80}
+.cy.th-claro .quick .fl input:checked+span{background:#fde6e6;border-color:#e57373}
+@media (prefers-color-scheme:light){.cy.th-auto .kpi,.cy.th-auto .quick .fl span{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}.cy.th-auto .kpi em{color:#7a6c80}.cy.th-auto .quick .fl input:checked+span{background:#fde6e6;border-color:#e57373}}
+.cy .stat-note{font-size:.8em;color:#aaa;margin-top:4px}
+@media (max-width:380px){.cy .kpis{grid-template-columns:1fr 1fr}.cy .kpi:last-child{grid-column:1/-1}}
 .cy .hero{display:flex;gap:14px;align-items:center;border-radius:18px;padding:14px 16px;margin:8px 0 12px;position:relative;overflow:hidden;background:linear-gradient(135deg,var(--g1),var(--g2))}
 .cy .hero .art{position:absolute;right:-18px;top:-18px;width:150px;height:150px;opacity:.22;pointer-events:none}
 .cy .hero .rg{flex:none;width:132px;height:132px}.cy .hero .tx{position:relative;z-index:1;min-width:0}
@@ -140,6 +155,48 @@ body:has(.cy.th-claro){background:#f6f1f4!important;color:#2b2030!important}
 .cy.th-auto .mut,.cy.th-auto .leg,.cy.th-auto .aviso,.cy.th-auto .lg4,.cy.th-auto table.cal th{color:#6d6272}.cy.th-auto td.c a{color:#2b2030}.cy.th-auto td.out a{color:#bbb}
 .cy.th-auto td.per{background:linear-gradient(#ef9a9a,#e57373)}.cy.th-auto td.per a{color:#fff}.cy.th-auto td.fert{background:#d6f1de}.cy.th-auto td.pms{background:#e6def8}.cy.th-auto td.ov{background:#ffe9a8}.cy.th-auto td.pred{background:#fde6e6;border-color:#e57373}
 .cy.th-auto input,.cy.th-auto select,.cy.th-auto textarea{background:#fff;color:#222;border:1px solid #cfc6d2}.cy.th-auto .bars div{background:linear-gradient(#b39ddb,#7e57c2)}.cy.th-auto .hb{background:#eee6f3}
+.cy.th-claro .sec,.cy.th-claro .daypanel,.cy.th-claro .rec-x{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}
+@media (prefers-color-scheme:light){.cy.th-auto .sec,.cy.th-auto .daypanel,.cy.th-auto .rec-x{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}}
+.cy.th-claro .chip span{background:#fff;color:#2b2030;border-color:#e3dbe7}
+@media (prefers-color-scheme:light){.cy.th-auto .chip span{background:#fff;color:#2b2030;border-color:#e3dbe7}}
+.cy.th-claro label.chip{color:#2b2030}
+@media (prefers-color-scheme:light){.cy.th-auto label.chip{color:#2b2030}}
+.cy.th-claro .chip input:checked+span{background:#efe9ff;border-color:#8a7cff}
+@media (prefers-color-scheme:light){.cy.th-auto .chip input:checked+span{background:#efe9ff;border-color:#8a7cff}}
+.cy.th-claro .chip small,.cy.th-claro .kpi small,.cy.th-claro .wk small,.cy.th-claro .bars span{color:#6d6272}
+@media (prefers-color-scheme:light){.cy.th-auto .chip small,.cy.th-auto .kpi small,.cy.th-auto .wk small,.cy.th-auto .bars span{color:#6d6272}}
+.cy.th-claro .hd a,.cy.th-claro .lnk{color:#1f5f8b}
+@media (prefers-color-scheme:light){.cy.th-auto .hd a,.cy.th-auto .lnk{color:#1f5f8b}}
+.cy.th-claro .eg .ed{color:#2b2030;background:#fff;border-color:#d46a6a}
+@media (prefers-color-scheme:light){.cy.th-auto .eg .ed{color:#2b2030;background:#fff;border-color:#d46a6a}}
+.cy.th-claro .eg .ed.on{background:#c0392b;color:#fff}
+@media (prefers-color-scheme:light){.cy.th-auto .eg .ed.on{background:#c0392b;color:#fff}}
+.cy.th-claro .eg .ed:disabled{opacity:.35;border-color:#cfc6d2}
+@media (prefers-color-scheme:light){.cy.th-auto .eg .ed:disabled{opacity:.35;border-color:#cfc6d2}}
+.cy.th-claro .wk{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}
+@media (prefers-color-scheme:light){.cy.th-auto .wk{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}}
+.cy.th-claro .wk.per{background:#c0392b;color:#fff}
+@media (prefers-color-scheme:light){.cy.th-auto .wk.per{background:#c0392b;color:#fff}}
+.cy.th-claro .wk.fert{background:#d6f1de;color:#1d4d3a}
+@media (prefers-color-scheme:light){.cy.th-auto .wk.fert{background:#d6f1de;color:#1d4d3a}}
+.cy.th-claro .wk.ov{background:#ffe9a8;color:#5a4300}
+@media (prefers-color-scheme:light){.cy.th-auto .wk.ov{background:#ffe9a8;color:#5a4300}}
+.cy.th-claro .wk.pms{background:#e6def8;color:#2d2050}
+@media (prefers-color-scheme:light){.cy.th-auto .wk.pms{background:#e6def8;color:#2d2050}}
+.cy.th-claro summary{color:#2b2030}
+@media (prefers-color-scheme:light){.cy.th-auto summary{color:#2b2030}}
+.cy.th-claro .card.big{background:#efeafd;color:#2b2030}
+@media (prefers-color-scheme:light){.cy.th-auto .card.big{background:#efeafd;color:#2b2030}}
+.cy.th-claro .rec a{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}
+@media (prefers-color-scheme:light){.cy.th-auto .rec a{background:#fff;color:#2b2030;box-shadow:0 1px 3px #0001}}
+.cy.th-claro .rt th,.cy.th-claro .rt td{border-color:#ddd}
+@media (prefers-color-scheme:light){.cy.th-auto .rt th,.cy.th-auto .rt td{border-color:#ddd}}
+
+.cy .recs a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:#23272e;color:#eee;text-decoration:none;margin:4px 0}
+.cy .recs small{color:#aaa}
+.cy .rt{width:100%;border-collapse:collapse;margin:8px 0}.cy .rt th,.cy .rt td{border-bottom:1px solid #4448;padding:6px 4px;text-align:left;font-size:.9em}
+.cy .rpt button{margin-top:8px}
+@media print{body{background:#fff!important;color:#000!important}.cybar,.noprint{display:none!important}.cy{max-width:none}.cy .box,.cy .rpt{background:#fff!important;color:#000!important;box-shadow:none!important;border:0}.cy .rt th,.cy .rt td{border-color:#999}}
 }</style>"""
 
 
@@ -241,6 +298,41 @@ def _hero(info, ph, lang, ch=""):
                ('<span class="chip">%s</span>' % E(T(lang, "Probabilidade de gravidez: %s", "Chance of pregnancy: %s") % ch)) if ch else "", _legend(lang)))
 
 
+def _kpis(info, today, ph, lang="pt"):
+    """Faixa de 3 números no topo: próxima menstruação (com intervalo), fase de hoje e janela fértil."""
+    if info["ongoing"]:
+        a, b = T(lang, "Em curso", "In progress"), T(lang, "dia %d", "day %d") % info["ongoing"]
+    elif info["late"]:
+        a, b = T(lang, "Atrasada", "Late"), T(lang, "%d dias", "%d days") % info["late"]
+    elif info["next"]:
+        n = (info["next"] - today).days
+        a = T(lang, "Hoje", "Today") if n == 0 else T(lang, "Amanhã", "Tomorrow") if n == 1 else T(lang, "Em %d dias", "In %d days") % n
+        b = (T(lang, "entre %s e %s", "between %s and %s") % (_pt(info["band"][0], lang), _pt(info["band"][1], lang))) if info["band"] else _pt(info["next"], lang)
+    else:
+        a, b = T(lang, "Sem dados", "No data"), T(lang, "regista o 1.º dia", "log your first day")
+    fase = (PHASES_EN if lang == "en" else P.PHASES)[ph[0]][0] if ph[0] else "—"
+    fe = T(lang, "Janela fértil", "Fertile window")
+    fv = ("%s – %s" % (_pt(info["fert"][0], lang), _pt(info["fert"][1], lang))) if info["fert"] else T(lang, "sem previsão", "no forecast")
+    return ('<div class="kpis">'
+            '<div class="kpi" style="--c:#e57373"><small>%s</small><b>%s</b><em>%s</em></div>'
+            '<div class="kpi" style="--c:#9575cd"><small>%s</small><b>%s</b><em>%s</em></div>'
+            '<div class="kpi" style="--c:#81c784"><small>%s</small><b>%s</b><em>%s</em></div></div>'
+            % (T(lang, "Próxima menstruação", "Next period"), E(a), E(b),
+               T(lang, "Fase de hoje", "Today's phase"), E(fase), E(T(lang, "dia %d do ciclo", "cycle day %d") % ph[1] if ph[1] else ""),
+               E(fe), E(fv), E(T(lang, "estimativa", "estimate"))))
+
+
+def _quick(d, today, lang="pt"):
+    """Botão de um toque: 'Começou hoje'. Não aparece se hoje já está marcado como dia de período."""
+    if d["days"].get(today.isoformat(), {}).get("flow"):
+        return ""
+    fl = "".join('<label><input type="radio" name="flow" value="%s"%s><span>%s</span></label>' % (
+        v, " checked" if v == "média" else "", E(lab(l, lang))) for v, l in P.FLOW[1:])
+    return ('<div class="quick"><form method="post" action="/finance/period/quick" class="box" style="margin:0">'
+            '<input type="hidden" name="act" value="start"><div class="fl">%s</div>'
+            '<button>🩸 %s</button></form></div>' % (fl, T(lang, "Começou hoje", "Started today")))
+
+
 def _summary(info, goal, today, ph, lang="pt"):
     if info["ongoing"]:
         prox = T(lang, "Período em curso (dia %d)", "Period in progress (day %d)") % info["ongoing"]
@@ -249,6 +341,8 @@ def _summary(info, goal, today, ph, lang="pt"):
     elif info["next"]:
         n = (info["next"] - today).days
         prox = T(lang, "Hoje", "Today") if n == 0 else T(lang, "Amanhã", "Tomorrow") if n == 1 else T(lang, "Em %d dias (%s)", "In %d days (%s)") % (n, _pt(info["next"], lang))
+        if info["band"]:
+            prox += T(lang, " · ±%d dias", " · ±%d days") % info["spread"]
     else:
         prox = T(lang, "Sem registos ainda", "No records yet")
     ch = T(lang, P.chance(info, today), {"alta": "high", "média": "medium", "baixa": "low"}[P.chance(info, today)])
@@ -267,7 +361,9 @@ def _summary(info, goal, today, ph, lang="pt"):
     extra = ""
     if goal == "engravidar":
         if info["late"] >= 1:
-            extra = '<div class="card big">Período atrasado<b>Já podes fazer um teste de gravidez.</b><span class="mut">Se der negativo e a menstruação não vier, repete passados uns dias ou fala com o teu médico.</span></div>'
+            extra = ('<div class="card big">%s<b>%s</b><span class="mut">%s</span></div>' % (
+                T(lang, "Período atrasado", "Period late"), T(lang, "Já podes fazer um teste de gravidez.", "You can take a pregnancy test now."),
+                T(lang, "Se der negativo e a menstruação não vier, repete passados uns dias ou fala com o teu médico.", "If it is negative and your period still does not come, repeat in a few days or talk to your doctor.")))
         return big + extra + c_fert + c_ov + c_period + c_avg
     return big + c_period + c_ov + c_fert + c_avg
 
@@ -285,7 +381,7 @@ def _tips(ph, today, lang="pt"):
 def _calendar(d, info, y, m, sel, today, lang="pt"):
     prev = datetime.date(y, m, 1) - datetime.timedelta(days=1)
     nxt = (datetime.date(y, m, 28) + datetime.timedelta(days=5)).replace(day=1)
-    head = "".join("<th>%s</th>" % w for w in WD)
+    head = "".join("<th>%s</th>" % w for w in (WD_EN if lang == "en" else WD))
     rows = []
     for week in calendar.Calendar(firstweekday=0).monthdatescalendar(y, m):
         cells = []
@@ -305,10 +401,11 @@ def _calendar(d, info, y, m, sel, today, lang="pt"):
     out = ('<div class="hd"><a href="/finance/period?ym=%04d-%02d">‹</a><b>%s %d</b><a href="/finance/period?ym=%04d-%02d">›</a></div>'
            % (prev.year, prev.month, (MONTHS_EN if lang == "en" else MONTHS)[m - 1].capitalize(), y, nxt.year, nxt.month))
     out += '<table class="cal"><tr>%s</tr>%s</table>' % (head, "".join(rows))
-    out += ('<div class="leg"><span><i style="background:#c0392b"></i>Período</span>'
-            '<span><i style="background:#3a1f22;border:1px dashed #d46a6a"></i>Previsto</span>'
-            '<span><i style="background:#1e3f6b"></i>Ovulação</span><span><i style="background:#1f4a35"></i>Fértil</span>'
-            '<span><i style="background:#3d2c4f"></i>TPM</span></div>')
+    out += ('<div class="leg"><span><i style="background:#c0392b"></i>%s</span>'
+            '<span><i style="background:#3a1f22;border:1px dashed #d46a6a"></i>%s</span>'
+            '<span><i style="background:#1e3f6b"></i>%s</span><span><i style="background:#1f4a35"></i>%s</span>'
+            '<span><i style="background:#3d2c4f"></i>%s</span></div>' % (T(lang, "Período", "Period"), T(lang, "Previsto", "Predicted"),
+            T(lang, "Ovulação", "Ovulation"), T(lang, "Fértil", "Fertile"), T(lang, "TPM", "PMS")))
     return out
 
 
@@ -334,6 +431,7 @@ def _form(d, sel, today, lang="pt", info=None):
     f = ('<form method="post" action="/finance/period/log" class="box">'
          '<label><span>%s</span> <input type="date" name="date" value="%s" max="%s" required></label>' % (T(lang, "Dia", "Day"), sel.isoformat(), today.isoformat())
          + _sec(T(lang, "Fluxo menstrual", "Menstruation flow"), '<div class="chips">%s</div>' % flow)
+         + '<details><summary>%s</summary>' % T(lang,"Sintomas e outros detalhes","Symptoms and other details")
          + _sec(T(lang, "Sintomas", "Symptoms"), _chips("s", P.SYMPTOMS, e.get("sym", []), lang))
          + _sec(T(lang, "Humor", "Mood"), _chips("m", P.MOODS[1:], moods, lang))
          + _sec(T(lang, "Sexo", "Sex"), _chips("x", P.SEXO, sex, lang))
@@ -344,11 +442,12 @@ def _form(d, sel, today, lang="pt", info=None):
          + '<div class="row"><label>%s <input type="number" step="0.01" min="34" max="42" name="temp" value="%s"></label>'
            '<label>%s <input type="number" step="0.1" min="25" max="300" name="weight" value="%s"></label></div>'
            % (T(lang, "Temperatura basal (°C)", "Basal temperature (°C)"), E(str(e.get("temp", ""))), T(lang, "Peso (kg)", "Weight (kg)"), E(str(e.get("weight", ""))))
-         + '<label><span>%s</span> <input type="text" name="note" maxlength="300" value="%s"></label><button>%s</button></form>'
+         + '</details><label><span>%s</span> <input type="text" name="note" maxlength="300" value="%s"></label><button>%s</button></form>'
            % (T(lang, "Nota", "Note"), E(e.get("note", "")), T(lang, "Guardar", "Save")))
     if e:
-        f += ('<form method="post" action="/finance/period/del" style="margin:0"><input type="hidden" name="date" value="%s">'
-              '<button style="background:#7a3030">Apagar este dia</button></form>' % sel.isoformat())
+        f += ('<form method="post" action="/finance/period/del" style="margin:0" id="delday"><input type="hidden" name="date" value="%s">'
+              '<button style="background:#7a3030">%s</button></form>' % (sel.isoformat(), T(lang, "Apagar este dia", "Delete this day")))
+        f += PG.confirm_js("delday", "Apagar os dados deste dia?", "Delete this day's data?", lang)
     return f
 
 
@@ -459,6 +558,19 @@ def _bars(vals, unit=""):
         '<div style="height:%d%%"><span>%d</span></div>' % (max(8, int(v * 100 / mx)), v) for v in vals)
 
 
+def _phase_syms(s, lang):
+    names = {"menstrual": ("Menstrual", "Menstrual"), "folicular": ("Folicular", "Follicular"),
+             "ovulatoria": ("Ovulatória", "Ovulatory"), "lutea": ("Lútea", "Luteal")}
+    rows = []
+    for k in P.PHASE_KEYS:
+        items = s["phases"].get(k) or []
+        if items:
+            rows.append('<div class="mut" style="margin-top:6px">%s</div>%s' % (T(lang, names[k][0], names[k][1]), _hbars(items, lang)))
+    if not rows:
+        return '<p class="mut">%s</p>' % T(lang, "Regista sintomas para ver padrões por fase.", "Log symptoms to see patterns by phase.")
+    return "".join(rows)
+
+
 def _stats(d, today, lang="pt"):
     s = P.stats(d["days"], today)
     if not s["logged"]:
@@ -470,7 +582,11 @@ def _stats(d, today, lang="pt"):
     else:
         avg = T(lang, "precisas de pelo menos 2 períodos", "you need at least 2 periods")
     sym = _hbars(s["sym"], lang)
+    if s.get("pre"):
+        sym += '<div class="mut" style="margin-top:8px">%s</div>%s' % (T(lang, "Sintomas nos 5 dias antes do período", "Symptoms in the 5 days before a period"), _hbars(s["pre"], lang))
     mood = _hbars(s["mood"], lang)
+    if s["sd"] is not None:
+        avg += T(lang, " · variação ±%s dias", " · varies ±%s days") % s["sd"]
     st = s["streak"]
     return ('<details><summary>%s</summary><p>%s <b>%s</b></p>'
             '<div class="mut">%s</div>%s<div class="mut">%s</div>%s'
@@ -478,7 +594,7 @@ def _stats(d, today, lang="pt"):
             % (T(lang, "Estatísticas", "Statistics"), T(lang, "Duração média do ciclo:", "Average cycle length:"), avg,
                T(lang, "Duração dos últimos ciclos (dias)", "Length of recent cycles (days)"), _bars(s["cycles"]),
                T(lang, "Duração dos últimos períodos (dias)", "Length of recent periods (days)"), _bars(s["lens"]),
-               T(lang, "Sintomas mais frequentes:", "Most frequent symptoms:"), sym,
+               T(lang, "Sintomas mais frequentes:", "Most frequent symptoms:"), sym + '<div class="mut" style="margin-top:8px">%s</div>%s' % (T(lang, "Sintomas por fase do ciclo", "Symptoms by cycle phase"), _phase_syms(s, lang)),
                T(lang, "Humor mais frequente:", "Most frequent mood:"), mood,
                T(lang, "Sequência de registo:", "Logging streak:"), st, T(lang, "dia" if st == 1 else "dias", "day" if st == 1 else "days"),
                T(lang, "dias registados:", "days logged:"), s["logged"]))
@@ -498,8 +614,8 @@ def _settings(d, lang="pt"):
                                           '<input type="password" name="old" inputmode="numeric" placeholder="PIN atual">' if P.has_pin(d) else "",
                                           "Alterar PIN" if P.has_pin(d) else "Definir PIN"))
     if P.has_pin(d):
-        pin += ('<form method="post" action="/finance/period/pin" class="box"><input type="hidden" name="remove" value="1">'
-                '<input type="password" name="old" inputmode="numeric" placeholder="PIN atual" required><button style="background:#7a3030">Remover PIN</button></form>')
+        pin += ('<form method="post" action="/finance/period/pin" class="box" id="rmpin"><input type="hidden" name="remove" value="1">'
+                '<input type="password" name="old" inputmode="numeric" placeholder="PIN atual" required><button style="background:#7a3030">Remover PIN</button></form>' + PG.confirm_js("rmpin", "Remover o PIN?", "Remove the PIN?", lang))
     out = ('<details><summary>Definições, lembretes e dados</summary>'
             '<form method="post" action="/finance/period/settings" class="box">'
             '<label>Objetivo <select name="goal">%s</select></label>'
@@ -514,7 +630,7 @@ def _settings(d, lang="pt"):
             '<label><input type="checkbox" name="takes_pill" value="1"%s> Tomo pílula (ativa o registo e o lembrete; se desligares, os registos da pílula são apagados)</label>'
             '%s'
             '<button>Guardar</button></form>%s'
-            '<p><a class="lnk" href="/finance/period/export?fmt=csv">Exportar CSV</a> <a class="lnk" href="/finance/period/export?fmt=json">Exportar JSON</a>%s</p>'
+            '<p><a class="lnk" href="/finance/period/export?fmt=csv">Exportar CSV</a> <a class="lnk" href="/finance/period/export?fmt=json">Exportar JSON</a> <a class="lnk" href="/finance/period/export?fmt=ics">Calendário (ICS)</a>%s</p>'
             '<form method="post" action="/finance/period/import" class="box"><b>🐧 Importar dados (Clover, outras apps, CSV ou JSON)</b>'
             '<div class="mut">Escolhe o ficheiro exportado da outra app. Os dias novos são adicionados e os teus registos existentes não são apagados.</div>'
             '<input type="file" accept=".csv,.json,.txt" onchange="var f=this.files[0];if(f){var r=new FileReader();r.onload=function(){document.getElementById(\'impd\').value=r.result};r.readAsText(f)}">'
@@ -556,6 +672,64 @@ def _pingo_banner(d, info, ph, today, lang):
 
 
 
+def _recent(d, lang="pt"):
+    """Últimos 7 dias registados; cada linha abre o dia para editar."""
+    keys = sorted((k for k in d["days"] if P._d(k)), reverse=True)[:7]
+    if not keys:
+        return '<p class="mut">%s</p>' % E(T(lang, "Ainda não há registos.", "No entries yet."))
+    rows = []
+    for k in keys:
+        v = d["days"][k]
+        dt = P._d(k)
+        fl = lab(dict(P.FLOW).get(v.get("flow") or "", "—"), lang)
+        sy = v.get("sym") or []
+        tags = " ".join(SYM_EMO.get(x, "•") for x in sy[:4]) + (" +%d" % (len(sy) - 4) if len(sy) > 4 else "")
+        rows.append('<a href="/finance/period?ym=%04d-%02d&day=%s"><span><b>%s</b> <small>%s</small></span><span class="mut">%s</span></a>'
+                    % (dt.year, dt.month, k, E(_pt(dt, lang)), E(fl if fl != "—" else ""), E(tags)))
+    return '<div class="mh">%s</div><div class="recs">%s</div>' % (
+        E(T(lang, "Últimos registos (toca para editar)", "Latest entries (tap to edit)")), "".join(rows))
+
+
+def _report(d, info, today, lang="pt"):
+    """Resumo imprimível para levar ao médico (aba Relatório). Só com dados da própria conta."""
+    s = P.stats(d["days"], today)
+    st = d["settings"]
+    title = E(T(lang, "Relatório para o médico", "Report for your doctor"))
+    if not info["runs"]:
+        return ('<div class="box rpt"><h3>%s</h3><p class="mut">%s</p></div>' % (title, E(T(lang,
+                "Ainda não há períodos registados. Regista pelo menos 2 para ver a duração média dos ciclos.",
+                "No periods logged yet. Log at least 2 to see your average cycle length."))))
+    rows = "".join("<tr><td>%s</td><td>%s</td><td>%d</td></tr>" % (_pt(a, lang), _pt(b, lang), (b - a).days + 1) for a, b in info["runs"])
+    if s["avg"]:
+        ciclo = T(lang, "%s dias (entre %d e %d)", "%s days (between %d and %d)") % (s["avg"], s["min"], s["max"])
+        ciclo += T(lang, " · ciclos regulares", " · regular cycles") if s["regular"] else T(lang, " · ciclos variáveis", " · variable cycles")
+        if s["sd"] is not None:
+            ciclo += T(lang, " · variação ±%s dias", " · varies ±%s days") % s["sd"]
+    else:
+        ciclo = T(lang, "precisa de pelo menos 2 períodos", "needs at least 2 periods")
+    sym = ", ".join("%s (%d)" % (lab(k, lang), n) for k, n in s["sym"]) or "—"
+    pre = ", ".join("%s (%d)" % (lab(k, lang), n) for k, n in s.get("pre") or []) or "—"
+    goal = T(lang, "Tentar engravidar", "Trying to conceive") if st.get("goal") == "engravidar" else T(lang, "Só acompanhar o ciclo", "Just tracking the cycle")
+    cyc_list = ", ".join(str(x) for x in s["cycles"]) or "—"
+    return ('<div class="box rpt"><h3>%s</h3><p class="mut">%s %s · %s %d</p>'
+            '<table class="rt"><tr><th>%s</th><th>%s</th><th>%s</th></tr>%s</table>'
+            '<p><b>%s</b> %s</p><p><b>%s</b> %s</p><p><b>%s</b> %s</p>'
+            '<p><b>%s</b> %s</p><p><b>%s</b> %s</p><p><b>%s</b> %s</p>'
+            '<p class="aviso">%s</p>'
+            '<button type="button" class="noprint" onclick="window.print()">%s</button></div>' % (
+                title, E(T(lang, "Gerado em", "Generated on")), E(_pt(today, lang)), E(T(lang, "Dias registados:", "Days logged:")), s["logged"],
+                E(T(lang, "Início", "Start")), E(T(lang, "Fim", "End")), E(T(lang, "Dias", "Days")), rows,
+                E(T(lang, "Duração média do ciclo:", "Average cycle length:")), E(ciclo),
+                E(T(lang, "Duração média do período:", "Average period length:")), E("%d %s" % (info["period"], T(lang, "dias", "days"))),
+                E(T(lang, "Ciclos (dias, do mais antigo):", "Cycles (days, oldest first):")), E(cyc_list),
+                E(T(lang, "Sintomas mais frequentes:", "Most frequent symptoms:")), E(sym),
+                E(T(lang, "Sintomas nos 5 dias antes do período:", "Symptoms in the 5 days before a period:")), E(pre),
+                E(T(lang, "Objetivo:", "Goal:")), E(goal),
+                E(T(lang, "Resumo automático dos registos desta app. Não é um diagnóstico; usa-o como ponto de partida para a consulta.",
+                          "Automatic summary of this app's entries. It is not a diagnosis; use it as a starting point for your appointment.")),
+                E(T(lang, "Imprimir ou guardar PDF", "Print or save as PDF"))))
+
+
 def render(user, msg="", ym="", day="", cookie="", lang="pt", edit=False, tab="", q=None):
     d = P.load(user)
     if not P.unlocked(user, d, cookie):
@@ -575,18 +749,23 @@ def render(user, msg="", ym="", day="", cookie="", lang="pt", edit=False, tab=""
         hist = "<details><summary>Histórico de períodos</summary><table><tr><th>Início</th><th>Fim</th><th>Dias</th></tr>%s</table></details>" % "".join(
             "<tr><td>%s</td><td>%s</td><td>%d</td></tr>" % (_pt(a, lang), _pt(b, lang), (b - a).days + 1) for a, b in info["runs"])
     stt = d["settings"]
-    if tab in ("stories", "care", "ask", "profile"):
+    if tab in ("stories", "care", "ask", "profile", "report"):
         th0 = stt.get("theme") if stt.get("theme") in ("auto", "escuro", "claro") else "auto"
         pal0 = stt.get("palette") if stt.get("palette") in ("natural", "rosa", "oceano", "lavanda", "gelo") else "gelo"
-        body = PC.stories(ph, today, lang) if tab == "stories" else (PC.ask_page(lang, bool(stt.get("profile"))) if tab == "ask" else (PG.profile_page(stt.get("profile") or {}, lang, msg, q) if tab == "profile" else PC.care(q or {}, lang)))
-        return CSS + PG.PG_CSS + '<div class="cy th-%s pal-%s"><div class="cybar"><a href="/finance/">← Finanças</a><a href="/finance/logout">sair</a></div><h2>Ciclo 🐧</h2>' % (th0, pal0) + PC.nav(tab, lang) + body + '</div>'
+        body = PC.stories(ph, today, lang) if tab == "stories" else (PC.ask_page(lang, bool(stt.get("profile"))) if tab == "ask" else (PG.profile_page(stt.get("profile") or {}, lang, msg, q) if tab == "profile" else (_report(d, info, today, lang) if tab == "report" else PC.care(q or {}, lang))))
+        return CSS + PG.PG_CSS + '<div class="cy th-%s pal-%s"><div class="cybar"><a href="/finance/">← Finanças</a><a href="/finance/logout">sair</a></div><h2>Ciclo 🐧</h2>' % (th0, pal0) + ('<div class="noprint">%s</div>' if tab == "report" else "%s") % PC.nav(tab, lang) + body + '</div>'
     th = stt.get("theme") if stt.get("theme") in ("auto", "escuro", "claro") else "auto"
     pal = stt.get("palette") if stt.get("palette") in ("natural", "rosa", "oceano", "lavanda", "gelo") else "gelo"
     return (CSS + PG.PG_CSS + '<div class="cy th-%s pal-%s"><div class="cybar"><a href="/finance/">← Finanças</a><a href="/finance/logout">sair</a></div><h2>Ciclo 🐧</h2>' % (th, pal) + ('<p class="green">%s</p>' % E(msg) if msg else "")
-            + PC.nav('', lang) + _pingo_banner(d, info, ph, today, lang) + _week(d, info, today, lang) + (_edit(d, today, lang) if edit else "") + _cyc_changed(d, info, lang) + _hero(info, ph, lang, T(lang, P.chance(info, today), {"alta": "high", "média": "medium", "baixa": "low"}[P.chance(info, today)])) + '<div class="cards">%s</div>' % _summary(info, d["settings"]["goal"], today, ph, lang)
-            + _tips(ph, today, lang) + '<div class="box">%s</div>' % _calendar(d, info, y, m, sel, today, lang)
-            + _daypanel(info, sel, today, ph, lang, "/finance/period?edit=1")
-            + '<h3>%s</h3>%s' % (T(lang, "Registar · %s", "Log · %s") % _pt(sel, lang), _form(d, sel, today, lang)) + _faq(lang) + _stats(d, today, lang) + hist + _settings(d, lang)
+            + PC.nav('', lang) + _kpis(info, today, ph, lang) + _quick(d, today, lang)
+            + '<h3>%s</h3>%s' % (T(lang, "Registar · %s", "Log · %s") % _pt(sel, lang), _form(d, sel, today, lang))
+            + '<details %s><summary>%s</summary>' % ("open" if ym or day or edit else "", T(lang,"Calendário","Calendar"))
+            + _week(d, info, today, lang) + (_edit(d, today, lang) if edit else "") + '<div class="box">%s</div>' % _calendar(d, info, y, m, sel, today, lang)
+            + _daypanel(info, sel, today, ph, lang, "/finance/period?edit=1") + '</details>'
+            + '<details><summary>%s</summary>' % T(lang,"Resumo e histórico","Summary and history") + _pingo_banner(d, info, ph, today, lang)
+            + _cyc_changed(d, info, lang) + _hero(info, ph, lang, T(lang, P.chance(info, today), {"alta":"high","média":"medium","baixa":"low"}[P.chance(info,today)]))
+            + '<div class="cards">%s</div>' % _summary(info, stt["goal"], today, ph, lang) + _tips(ph,today,lang) + _stats(d,today,lang) + hist + '<h3>%s</h3>' % T(lang,"Últimos registos","Latest entries") + _recent(d, lang) + '</details>'
+            + '<details><summary>%s</summary>' % T(lang,"Perguntas frequentes","Frequently asked questions") + _faq(lang) + '</details>' + _settings(d,lang)
             + '<p class="aviso">Estimativas com base nos teus registos (ou nos valores das definições). '
               'Não é um método contracetivo. Em caso de dúvida, fala com o teu médico.</p></div>')
 
@@ -632,23 +811,49 @@ GYM_TIPS = {
 }
 
 
-def gym_card(user, today=None):
+GYM_TIPS_EN = {
+    "menstrual": ("🩸", "Menstrual phase", "Lower energy: train by feel, not by numbers.",
+                  ["Training: keep your 3 sessions if you feel fine, but with loads 10 to 20% lighter and fewer sets. If it hurts a lot, swap for a walk or stretching.",
+                   "Diet: iron (lean meat, legumes, spinach) with vitamin C fruit, and plenty of water. Keep the calories from your plan.",
+                   "Rest: if cramps are strong, resting is training too."]),
+    "folicular": ("🌱", "Follicular phase", "Energy rises: a good time to push harder.",
+                  ["Training: the best phase to increase load (2 to 5%) and try records on the main lifts (hip thrust, bench press).",
+                   "Diet: follow the plan with complete protein (1.6 to 2 g per kg) and carbs before training.",
+                   "Recovery: usually faster, so make the most of it."]),
+    "ovulatoria": ("✨", "Ovulatory phase", "Peak energy, but joints feel looser.",
+                   ["Training: a good day for intense sessions. Warm up longer and watch technique on lunges and squats, because of the knees.",
+                    "Diet: light meals with antioxidants (berries, vegetables) and proper hydration.",
+                    "Careful: avoid jumps and sudden direction changes without a warm-up."]),
+    "lutea": ("🌙", "Luteal phase", "More hunger and tiredness, especially towards the end.",
+              ["Training: keep the frequency, but if you are tired, cut the volume (1 set less) instead of skipping. Yoga and pilates count as light training.",
+               "Diet: more hunger is normal. Add 100 to 200 kcal of complex carbs (oats, sweet potato) and magnesium (nuts, pure cocoa).",
+               "Sleep and salt: sleep well and drink water. You may retain fluid, so weight goes up and down in this phase without being fat. Compare weight at the same cycle phase."]),
+}
+
+
+def gym_card(user, today=None, lang="pt"):
     """Caixa 'Treino e dieta ao ritmo do teu ciclo' para o Gym. Vazia se a conta nao usa o Ciclo."""
     import datetime as _dt
+    en = lang == "en"
     try:
         d = P.load(user)
     except Exception:
         return ""
     today = today or _dt.date.today()
     if not d.get("days"):
-        return ('<div class="box"><h2>🐧 Ciclo e treino</h2><p style="color:#aaa">Regista o teu período na aba '
-                '<a href="/finance/period">Ciclo</a> e aqui aparecem dicas de treino e dieta para a fase em que estás.</p></div>')
+        return ('<div class="box"><h2>🐧 %s</h2><p style="color:#aaa">%s</p></div>' % (
+            "Cycle and training" if en else "Ciclo e treino",
+            ('Log your period in the <a href="/finance/period">Cycle</a> tab and training and diet tips for your phase will appear here.' if en else
+             'Regista o teu período na aba <a href="/finance/period">Ciclo</a> e aqui aparecem dicas de treino e dieta para a fase em que estás.')))
     info = P.predict(d["days"], today, d["settings"])
     key, day = P.phase(info, today)
     if not key:
         return ""
-    ico, nome, resumo, tips = GYM_TIPS[key]
+    ico, nome, resumo, tips = (GYM_TIPS_EN if en else GYM_TIPS)[key]
     li = "".join("<li>%s</li>" % html.escape(t) for t in tips)
-    return ('<div class="box" style="border-left:4px solid #6fa8ff"><h2>%s Treino e dieta · %s (dia %d)</h2>'
-            '<p>%s</p><ul>%s</ul><div style="color:#aaa;font-size:12px">Orientação geral, não substitui o médico ou nutricionista. '
-            'O plano base não muda.</div></div>' % (ico, nome, day, html.escape(resumo), li))
+    title = ("%s Training and diet · %s (day %d)" if en else "%s Treino e dieta · %s (dia %d)") % (ico, nome, day)
+    note = ("General guidance, not a substitute for your doctor or dietitian. The base plan does not change." if en else
+            "Orientação geral, não substitui o médico ou nutricionista. O plano base não muda.")
+    return ('<div class="box" style="border-left:4px solid #6fa8ff"><h2>%s</h2>'
+            '<p>%s</p><ul>%s</ul><div style="color:#aaa;font-size:12px">%s</div></div>' % (
+                html.escape(title), html.escape(resumo), li, note))

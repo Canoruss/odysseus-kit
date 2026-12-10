@@ -14,7 +14,7 @@ O endereço do servidor **já não fica dentro do APK**: ao abrir a app pela pri
 
 ## Compilar
 
-Versão do código: **1.58** (versionCode 63). Requisitos: JDK 21, Android SDK (platform 35 e build-tools), Node 20+ e Rust com o Android NDK 27 (para a biblioteca de voz/política em `voice-core/`).
+Versão do código: **1.59** (versionCode 64). Requisitos: JDK 21, Android SDK (platform 35 e build-tools), Node 20+ e Rust com o Android NDK 27 (para a biblioteca de voz/política em `voice-core/`).
 
 0a. `bash scripts/build-voice.sh` compila `voice-core/` e copia os `.so` para `android/app/src/main/jniLibs/`.
 

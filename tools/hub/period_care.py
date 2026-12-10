@@ -118,7 +118,7 @@ def _story_card(s, lang, open_=False):
 
 
 def nav(tab, lang):
-    items = [("", "🏠", "Hoje", "Today"), ("stories", "📖", "Histórias", "Stories"), ("care", "💗", "Self Care", "Self Care"), ("ask", "🐧", "Pergunta ao Pingo", "Ask Pingo"), ("profile", "📝", "O meu perfil", "My profile")]
+    items = [("", "🏠", "Hoje", "Today"), ("stories", "📖", "Histórias", "Stories"), ("care", "💗", "Self Care", "Self Care"), ("ask", "🐧", "Pergunta ao Pingo", "Ask Pingo"), ("profile", "📝", "O meu perfil", "My profile"), ("report", "🖨️", "Relatório", "Report")]
     return '<div class="row" style="margin:6px 0 10px">%s</div>' % "".join(
         '<a class="lnk" style="%s" href="/finance/period%s">%s %s</a>' % (
             "background:#2f8fbf;color:#fff" if tab == k else "", ("?tab=" + k) if k else "", ic, E(_t(lang, a, b)))
@@ -250,4 +250,4 @@ try{var r=await fetch('/finance/period/ask',{method:'POST',headers:{'Content-Typ
 if(j.a){w.textContent=j.a;ps('talk');setTimeout(function(){ps('hello')},4500);H.push({r:'u',t:q},{r:'a',t:j.a})}else{w.textContent=j.error||%s;ps('sad')}}catch(e){w.textContent=%s;ps('sad')}busy=0}
 document.getElementById('cf').onsubmit=function(e){e.preventDefault();go(ci.value)};
 document.querySelectorAll('.chip').forEach(function(b){b.onclick=function(){go(b.textContent)}})})()</script>""" % (
-        PG.pg("hello", 150), E("Pergunta ao Pingo" if pt else "Ask Pingo"), E(hello) if True else "", "".join('<a class="lnk chip" href="javascript:void 0">%s</a>' % E(c) for c in chips), E(ph), E(send), E(avis), json.dumps({k: PG.pg(k, 150) for k in ('hello', 'think', 'talk', 'sad')}), json.dumps(err), json.dumps(err)))
+        PG.pg("hello", 150), E("Pergunta ao Pingo" if pt else "Ask Pingo"), E(hello), "".join('<a class="lnk chip" href="javascript:void 0">%s</a>' % E(c) for c in chips), E(ph), E(send), E(avis), json.dumps({k: PG.pg(k, 150) for k in ('hello', 'think', 'talk', 'sad')}), json.dumps(err), json.dumps(err)))

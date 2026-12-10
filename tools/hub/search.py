@@ -1,6 +1,7 @@
 """Pesquisa global: procura nos dados da propria conta (Ideias, Sonhos, Foco, Estudo, Contas, Financas). So le ficheiros do utilizador."""
 import os, json, re, html
-HERE = os.path.dirname(os.path.abspath(__file__))
+try: from kitconfig import HUB as HERE   # pasta de dados (config hub_dir)
+except ImportError: HERE = os.path.dirname(os.path.abspath(__file__))
 E = html.escape
 SKIP = {"seen", "id", "ids", "password", "pw", "token", "hash", "salt", "ts", "t_id"}
 
@@ -57,7 +58,7 @@ def render(u, q, lang, owner, mlike):
     res = find(u, q, owner, mlike)
     body = ""
     for label, link, items in res:
-        li = "".join("<li>%s</li>" % re.sub("(?i)(%s)" % re.escape(E(q)), r"<mark>\1</mark>", E(x)) for x in items)
+        li = "".join("<li><small>%s</small> · %s</li>" % (E(label), re.sub("(?i)(%s)" % re.escape(E(q)), r"<mark>\1</mark>", E(x))) for x in items)
         body += f'<h3><a href="{link}">{label}</a></h3><ul>{li}</ul>'
     if q and not res: body = "<p>%s</p>" % E(L("Nada encontrado.", "Nothing found."))
     return (f'<div style="max-width:640px;margin:auto"><h1>🔎 {E(L("Pesquisa", "Search"))}</h1><form method="get" action="/finance/search"><input name="q" value="{E(q or "")}" placeholder="{E(L("Pesquisar em todas as abas…", "Search all tabs…"))}" autofocus style="width:75%;padding:8px"> <button>{E(L("Procurar", "Search"))}</button></form>{body}</div>')

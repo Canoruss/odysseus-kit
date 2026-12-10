@@ -98,7 +98,7 @@ def deepl():
 def airlabs():
     try:
         import airlabs as A
-        used, lim = int(A.usage(os.path.dirname(os.path.abspath(__file__))) or 0), 1000
+        used, lim = int(A.usage(__import__("kitconfig").HUB) or 0), 1000
         return {"name": "AirLabs", "rows": [{"label": "Consultas/mês", "pct": round(100 * used / lim), "reset": "%d de %d" % (used, lim)}]}
     except Exception:
         return None

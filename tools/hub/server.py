@@ -19,9 +19,12 @@ import glucose
 import status as _status, quiet, search, period, period_ui, games, focus, dreams, health, bills
 import inbox
 import routine
+import diary, tidy, groups, fin_plus
+_i18n = i18n   # mesmo modulo; o codigo portado da producao usa _i18n
 import study, extras, usage
 import reports, media, mediatools
 IDLE = 180
+MLAST = {}   # sessao do espaco do membro: token -> ultima atividade
 LAST = [0.0]
 
 def env(path):
@@ -56,17 +59,28 @@ def _mfile():
     u = getattr(CUR, "u", None) or MEMBER
     return os.path.join(HERE, "data-member.json" if u == MEMBER else "data-%s.json" % re.sub(r"[^a-z0-9]", "", u))
 
+_WHO = {}   # cookie -> (username, timestamp); evita um pedido ao Odysseus por cada pagina e aguenta Odysseus ocupado
+
 def who(headers):
     """Utilizador do Odysseus dono do cookie reencaminhado (ou None)."""
     cookie = headers.get("Cookie", "")
     if not cookie:
         return None
+    now = time.time(); hit = _WHO.get(cookie)
+    if hit and now - hit[1] < 30:
+        return hit[0]
     try:
         req = urllib.request.Request(get("odysseus_url", "http://127.0.0.1:7860") + "/api/auth/status", headers={"Cookie": cookie})
-        d = json.load(urllib.request.urlopen(req, timeout=3))
-        return d.get("username") if d.get("authenticated") else None
+        d = json.load(urllib.request.urlopen(req, timeout=8))
+        u = d.get("username") if d.get("authenticated") else None
+        if u: _WHO[cookie] = (u, now)
+        else: _WHO.pop(cookie, None)
+        if len(_WHO) > 200:
+            for k in [k for k, v in _WHO.items() if now - v[1] > 900]: _WHO.pop(k, None)
+        return u
     except Exception:
-        return None
+        # Odysseus ocupado/lento: se esta sessao era valida ha menos de 15 min, nao a trates como terminada
+        return hit[0] if hit and now - hit[1] < 900 else None
 
 def mload():
     try: return json.load(open(_mfile()))
@@ -87,7 +101,9 @@ def load():
     try: d = json.load(open(SBX_DATA if _is_sbx() else DATA))
     except FileNotFoundError: d = {"movements": [], "debts": [], "goals": []} if _is_sbx() else {"movements": []}
     if "debts" not in d:
-        d.update(json.load(open(os.path.join(HERE, "debts.json"))))
+        try: d.update(json.load(open(os.path.join(HERE, "debts.json"))))
+        except (OSError, ValueError): d.update({"debts": [], "goals": []})   # instalacao nova: sem dividas
+    d.setdefault("goals", [])
     return d
 
 def save(d):
@@ -138,6 +154,46 @@ def chart(d):
     return f'<div class="box"><h2 style="margin:0 0 8px;font-size:16px">Últimos 6 meses</h2>{svg}{legend}</div>'
 
 
+def next_instalment(debts):
+    import calendar
+    today = datetime.date.today()
+    dates = []
+    for debt in debts:
+        try: day = int(debt.get("due_day", 0))
+        except (ValueError,TypeError): continue
+        if not 1 <= day <= 31: continue
+        month = today.replace(day=1)
+        for offset in range(2):
+            due = month.replace(day=min(day,calendar.monthrange(month.year,month.month)[1]))
+            if due >= today:
+                dates.append((due, str(debt["name"])))
+                break
+            month = due.replace(day=28) + datetime.timedelta(days=4)
+            month = month.replace(day=1)
+    if not dates: return ""
+    due,name = min(dates)
+    return "<p>Próximo vencimento · " + due.strftime("%d/%m") + " · " + html.escape(name) + "</p>"
+
+def goal_progress(goal, index, pre):
+    import math
+    amount = float(goal.get("saved",0))
+    target = float(goal["target"])
+    pct = min(100,round(100*amount/target)) if target > 0 and math.isfinite(target) else 0
+    return (f'<td>{pct}% · {eur(amount)}<details><summary>Atualizar poupança</summary>'
+            f'<form method="post" action="{pre}/goal/progress"><input type="hidden" name="i" value="{index}">'
+            f'<input type="hidden" name="name" value="{html.escape(goal["name"],quote=True)}">'
+            f'<input aria-label="Total poupado em euros" type="number" min="0" max="999999999" step=".01" name="saved" value="{amount:.2f}" required>'
+            '<button>Guardar</button></form></details></td>')
+
+def update_goal_progress(goals, f):
+    try:
+        index = int(f["i"])
+        if index < 0: return
+        goal = goals[index]
+        saved = round(float(f["saved"]),2)
+        if goal["name"] == f["name"] and 0 <= saved <= 999999999: goal["saved"] = saved
+    except (ValueError, IndexError, KeyError): pass
+
 def dash(d, pre="/finance"):
     now = datetime.date.today()
     months = [(now.replace(day=1) - datetime.timedelta(days=30 * i)).strftime("%Y-%m") for i in range(5, -1, -1)]
@@ -174,14 +230,14 @@ def dash(d, pre="/finance"):
     donut = f'<svg viewBox="0 0 120 120" width="120" height="120">{"".join(arcs) or "<circle r=40 cx=60 cy=60 fill=none stroke=#333 stroke-width=16 />"}</svg>'
     goals = d.get("goals", [])
     grows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td>{eur(float(x['target']))}</td><td>{html.escape(x.get('deadline',''))}</td>"
-                    f"<td><form method='post' action='/finance/goal/del' style='margin:0'><input type='hidden' name='i' value='{i}'><button>apagar</button></form></td></tr>"
+                    f"{goal_progress(x,i,pre)}<td><form method='post' action='/finance/goal/del' style='margin:0'><input type='hidden' name='i' value='{i}'><button>apagar</button></form></td></tr>"
                     for i, x in enumerate(goals))
     return f"""<style>.dcs{{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0}}
 .dc{{flex:0 0 78%;max-width:300px;scroll-snap-align:start;background:#262a31;border-radius:14px;padding:14px;position:relative}}
 .dt{{color:#aaa;font-size:13px}}.dv{{font-size:28px;font-weight:700;margin:4px 0}}.ds{{font-size:12px;color:#aaa}}.dc svg{{position:absolute;right:12px;top:14px}}
 .don{{display:flex;gap:14px;align-items:center;flex-wrap:wrap}}</style>
-<div class="dcs">{cards}</div>
-<div class="box"><h2>Total em dívida</h2><div class="don">{donut}<div><div class="dv red">{eur(total)}</div><div class="ds">{"".join(leg)}</div></div></div></div>
+<p><button type="button" onclick="nm.elements.type.value='gasto';nm.elements.amount.focus()">Registar despesa</button> <button type="button" onclick="nm.elements.type.value='ganho';nm.elements.amount.focus()">Registar receita</button></p><div class="dcs">{cards}</div>
+<div class="box"><h2>Total em dívida</h2>{next_instalment(debts)}<div class="don">{donut}<div><div class="dv red">{eur(total)}</div><div class="ds">{"".join(leg)}</div></div></div></div>
 <div class="box"><h2>Metas e poupança</h2><table>{grows or "<tr><td>Ainda sem metas.</td></tr>"}</table>
 <form method="post" action="/finance/goal/add"><input name="name" placeholder="Meta" required><input type="number" step="0.01" name="target" placeholder="Valor €" required><input type="date" name="deadline"><button>Adicionar</button></form></div>
 """.replace("/finance/goal/", pre + "/goal/")
@@ -402,7 +458,7 @@ def gym_page(d):
 <form method="post" action="/finance/gym/weight" style="margin-top:8px"><input type="number" step="0.1" name="kg" placeholder="peso em kg" required>
 <input type="date" name="date" value="{today}" required><button>Registar peso</button></form>
 <table><tr><th>Data</th><th>Peso</th></tr>{wrows}</table></div>
-{health.box(getattr(CUR, 'u', None) or OWNER, getattr(CUR, 'lang', 'pt'))}{reports.box(d, '/finance/gym/report')}{media.box(d, '/finance/gym', True)}
+{health.box(getattr(CUR, 'u', None) or OWNER, getattr(CUR, 'lang', 'pt'))}{reports.box(d, '/finance/gym/report')}{media.box(d, '/finance/gym', (getattr(CUR, 'u', None) or OWNER) == OWNER)}
 {gym_chat_box(d)}
 <h2 style="margin:18px 0 4px">Plano</h2>{gym_plan_cards(GYM_PLAN)}""", "Gym")
 
@@ -463,13 +519,29 @@ def gen_plan(q):
     resumo = f"{dias} treinos por semana, nível {nivel}, objetivo: {obj}."
     return {"resumo": resumo, "treinos": treinos, "notas": notas, "gerado": datetime.date.today().isoformat()}
 
-def m_finance(m):
+def goals_box(d, pre):
+    goals = d.get("goals", [])
+    grows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td>{eur(float(x['target']))}</td><td>{html.escape(x.get('deadline',''))}</td>"
+                    f"{goal_progress(x,i,pre)}<td><form method='post' action='{pre}/goal/del' style='margin:0' onsubmit=\"return confirm('Apagar esta meta?')\"><input type='hidden' name='i' value='{i}'><button class='sm ghost'>✕</button></form></td></tr>"
+                    for i, x in enumerate(goals))
+    return (f'<div class="box"><h2>Metas e poupança</h2><table>{grows or "<tr><td>Ainda sem metas.</td></tr>"}</table>'
+            f'<form method="post" action="{pre}/goal/add"><input name="name" placeholder="Meta" required><input type="number" step="0.01" name="target" placeholder="Valor €" required><input type="date" name="deadline"><button>Adicionar</button></form></div>')
+
+def fin_page(d, pre, home, ym, rc):
+    return fin_plus.render(d, pre, home, ym, {"receipt": rc, "next_due": next_instalment(d.get("debts", []))})
+
+def m_finance(m, ym=""):
+    return fin_page(m, "/finance/m", "/finance/m/home", ym, RC_UI.replace("/finance/receipt", "/finance/m/receipt"))
+
+def m_finance_old(m):
     total = sum(float(x["amount"]) for x in m["debts"])
     drows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td class='red'>{eur(float(x['amount']))}</td>"
-                    f"<td><form method='post' action='/finance/m/debt/del'><input type='hidden' name='i' value='{i}'><button>apagar</button></form></td></tr>"
+                    f"<td><form method='post' action='/finance/m/debt/due' style='margin:0'><input type='hidden' name='i' value='{i}'><input type='number' name='day' min='1' max='31' value='{x.get('due_day','')}' placeholder='dia' style='width:64px'><button>guardar dia</button></form></td>"
+                    f"<td><form method='post' action='/finance/m/debt/pay' style='margin:0;white-space:nowrap'><input type='hidden' name='i' value='{i}'><input name='paid' size='5' inputmode='decimal' placeholder='€ pago'><button>Pagar</button></form></td>"
+                    f"<td style='white-space:nowrap'><form method='post' action='/finance/m/debt/del' style='margin:0;display:inline' onsubmit=\"return confirm('Eliminar esta dívida?')\"><input type='hidden' name='i' value='{i}'><input type='hidden' name='settled' value='1'><button>Liquidada</button></form> <form method='post' action='/finance/m/debt/del' style='margin:0;display:inline' onsubmit=\"return confirm('Apagar esta dívida?')\"><input type='hidden' name='i' value='{i}'><button>Apagar</button></form></td></tr>"
                     for i, x in enumerate(m["debts"]))
     grows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td>{eur(float(x['target']))}</td><td>{html.escape(x.get('deadline',''))}</td>"
-                    f"<td><form method='post' action='/finance/m/goal/del'><input type='hidden' name='i' value='{i}'><button>apagar</button></form></td></tr>"
+                    f"{goal_progress(x,i,'/finance/m')}<td><form method='post' action='/finance/m/goal/del'><input type='hidden' name='i' value='{i}'><button>apagar</button></form></td></tr>"
                     for i, x in enumerate(m["goals"]))
     mv = sorted(m["movements"], key=lambda x: x["date"], reverse=True)[:30]
     mrows = "".join(f"<tr><td>{x['date']}</td><td>{x['type']}</td><td>{html.escape(x['category'])}</td>"
@@ -513,7 +585,7 @@ def m_gym_page(m):
     if last and gv and ws:
         first = float(sorted(m.get("weights", []), key=lambda w: w["date"])[0]["kg"])
         if gv != first: prog = max(0, min(100, int((float(last) - first) / (gv - first) * 100)))
-    hero = (GYM_CSS + f"""<div class="hero"><h1>💪 Gym</h1><div class="sub">{obj}</div>
+    hero = (GYM_CSS + f"""<div class="hero"><h1>💪 Treino</h1><div class="sub">{obj}</div>
 <div class="stats3"><div class="stat3"><span>Peso</span><b>{('%.1f kg' % last) if last else '–'}</b></div><div class="stat3"><span>Meta</span><b>{('%g kg' % gv) if gv else '–'}</b></div><div class="stat3"><span>Treinos / semana</span><b>{n_week}/{dias}</b></div></div>
 <div class="bar"><i style="width:{prog}%"></i></div></div>
 <div class="box"><h2>Registo de hoje</h2>{status}
@@ -523,8 +595,8 @@ def m_gym_page(m):
     cta = '<a class="cta" href="/finance/m/gym/treino">▶ Abrir Treino+ (séries, descanso, peso)</a>'
     plan_html, quiz_html = m_gym(m)
     return page(hero.replace('<div class="box"><h2>Registo de hoje</h2>', cta + '<div class="box"><h2>Registo de hoje</h2>', 1)
-                + health.box(getattr(CUR, "u", None) or MEMBER, getattr(CUR, "lang", "pt")) + reports.box(m, "/finance/m/gym/report") + media.box(m, "/finance/m/gym")
-                + period_ui.gym_card(getattr(CUR, "u", None) or MEMBER) + gym_chat_box(m, "/finance/m/gym/chat") + plan_html + quiz_html, "Gym")
+                + reports.box(m, "/finance/m/gym/report") + media.box(m, "/finance/m/gym")
+                + health.box(getattr(CUR, "u", None) or MEMBER, getattr(CUR, "lang", "pt")) + period_ui.gym_card(getattr(CUR, "u", None) or MEMBER, lang=getattr(CUR, "lang", "pt")) + gym_chat_box(m, "/finance/m/gym/chat") + plan_html + quiz_html, "Gym")
 
 def m_gym(m):
     """Devolve (plano, questionario) no mesmo estilo do Gym do administrador."""
@@ -593,7 +665,20 @@ def ai_plan(q):
     except Exception:
         return None
 
+def _pdf_to_jpeg_b64(b64):
+    import subprocess, tempfile, glob
+    raw = base64.b64decode(b64)
+    if not raw.startswith(b"%PDF"):
+        return b64
+    with tempfile.TemporaryDirectory() as d:
+        open(d + "/r.pdf", "wb").write(raw)
+        subprocess.run(["pdftoppm", "-jpeg", "-r", "130", "-f", "1", "-l", "1", d + "/r.pdf", d + "/o"], check=True, timeout=30)
+        fs = sorted(glob.glob(d + "/o*.jpg"))
+        if not fs: raise ValueError("PDF sem páginas legíveis")
+        return base64.b64encode(open(fs[0], "rb").read()).decode()
+
 def read_receipt(b64):
+    b64 = _pdf_to_jpeg_b64(b64)
     key = env(secret_file("gemini"))["GEMINI_API_KEY"]
     prompt = ("Lê este recibo/fatura. Responde só com JSON: "
       '{"amount": total pago em euros (número), "date": "AAAA-MM-DD" ou null, "merchant": "nome do estabelecimento", '
@@ -605,10 +690,10 @@ def read_receipt(b64):
         amt = o.get("amount")
         if amt is None: return {"error": "Não encontrei o valor no recibo. Tenta outra foto."}
         cat = o.get("category") if o.get("category") in CATS else "outros"
-        try: datetime.date.fromisoformat(o.get("date") or ""); dt = o["date"]
+        try: dt = datetime.date.fromisoformat(str(o.get("date") or "")).isoformat()
         except ValueError: dt = datetime.date.today().isoformat()
         note = (str(o.get("merchant") or "") + (" - " + str(o.get("note")) if o.get("note") else ""))[:120]
-        return {"amount": round(float(amt), 2), "date": dt, "category": cat, "note": note}
+        return {"amount": abs(round(float(str(amt).replace(",", ".")), 2)) or 0.01, "date": dt, "category": cat, "note": note}
     try:  # Groq primeiro (~0,6 s); o utilizador confirma sempre antes de guardar
         import groqv
         r = finish(json.loads(groqv.vision_json(prompt, b64)))
@@ -628,11 +713,13 @@ def read_receipt(b64):
             last = e
     raise RuntimeError(last)
 
-RC_UI = r"""<div class="box"><h2>Foto do recibo</h2><input type="file" id="rc" accept="image/*" capture="environment" onclick="try{parent.postMessage('fin-keep','*')}catch(e){}"> <span id="rs"></span></div>
+RC_UI = r"""<div class="box"><h2>Foto do recibo / Receipt photo</h2>
+<label class="btn" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2f6fd0;color:#fff;cursor:pointer;margin:2px 4px 2px 0">📷 Câmara<input type="file" id="rc" accept="image/*" capture="environment" style="display:none" onclick="try{parent.postMessage('fin-keep','*')}catch(e){}"></label>
+<label class="btn" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#444;color:#fff;cursor:pointer;margin:2px 4px 2px 0">🖼️ Galeria / ficheiros · Gallery / files<input type="file" id="rg" accept="image/*,application/pdf" style="display:none" onclick="try{parent.postMessage('fin-keep','*')}catch(e){}"></label> <span id="rs"></span></div>
 <script>
-document.getElementById('rc').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const st=document.getElementById('rs');st.textContent='A ler o recibo…';
-try{const bm=await createImageBitmap(f);const k=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=bm.width*k;c.height=bm.height*k;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
-const b64=c.toDataURL('image/jpeg',0.85).split(',')[1];const r=await fetch('/finance/receipt',{method:'POST',body:JSON.stringify({image:b64}),credentials:'same-origin'});const o=await r.json();
+['rc','rg'].forEach(id=>document.getElementById(id).addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const st=document.getElementById('rs');st.textContent='A ler o recibo…';
+try{let b64;if(f.type==='application/pdf'){if(f.size>4000000){st.textContent='PDF demasiado grande (máx. 4 MB)';return}b64=await new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=ko;fr.readAsDataURL(f)})}else{const bm=await createImageBitmap(f);const k=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=bm.width*k;c.height=bm.height*k;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+b64=c.toDataURL('image/jpeg',0.85).split(',')[1]}const r=await fetch('/finance/receipt',{method:'POST',body:JSON.stringify({image:b64}),credentials:'same-origin'});const o=await r.json();
 if(o.error){st.textContent=o.error;return}
 const F=document.getElementById('nm');F.elements.type.value='gasto';F.elements.amount.value=o.amount;F.elements.category.value=o.category;F.elements.date.value=o.date;F.elements.note.value=o.note;st.textContent='Lido: confirma e carrega em Guardar.';}
 catch(x){st.textContent='Erro: '+x}});</script>
@@ -641,21 +728,27 @@ catch(x){st.textContent='Erro: '+x}});</script>
 _RYOKU = {"0f1115":"#000000","0c0e12":"#000000","181b22":"#0a0a0a","1d2026":"#0a0a0a","262a31":"#141414","2a2e36":"#141414",
           "2a2f3a":"#3a3631","e8eaf0":"#cdc4ba","cfd5e2":"#cdc4ba","8b93a5":"#958f87","9aa3b2":"#958f87","7d8594":"#958f87",
           "3ddc97":"#ce5e32","17352b":"#0a0a0a","16233a":"#141414","4aa3ff":"#ce5e32","4a7bd0":"#ce5e32","06210f":"#000000",
-          "70d080":"#6daf8c","5fd08a":"#6daf8c","4aa86b":"#6daf8c"}
+          "70d080":"#6daf8c","5fd08a":"#6daf8c","4aa86b":"#6daf8c",
+          "9fb3c8":"#958f87","99aaaa":"#958f87","88aabb":"#958f87","f07070":"#ce5e32","9fc3ff":"#cdc4ba",
+          "3a3f48":"#141414","35578d":"#141414","2f8fbf":"#ce5e32","2d2a45":"#141414"}
 _RYOKU_CSS = ("<style>@font-face{font-family:'Space Grotesk Variable';src:url(/static/ryoku/fonts/space-grotesk.woff2) format('woff2');font-weight:300 700}"
-              "body,input,select,textarea,button{font-family:'Space Grotesk Variable',system-ui,sans-serif!important}"
-              "h1,h2,h3{font-family:'Fraunces Variable',Georgia,serif;font-weight:500}"
               "@font-face{font-family:'Fraunces Variable';src:url(/static/ryoku/fonts/fraunces.woff2) format('woff2');font-weight:100 900}"
-              "</style>")
+              "@font-face{font-family:'Space Mono';src:url(/static/ryoku/fonts/space-mono-400.woff2) format('woff2');font-weight:400}"
+              "</style><link rel=\"stylesheet\" href=\"/static/ryoku/ryoku-frame.css?v=20261203\">")
 def ryoku_skin(html):
     head = html[:300].lower()
     if "<!doctype" not in head and "<html" not in head: return html   # so documentos HTML (nao JSON, texto ou fragmentos AJAX)
     import re as _r
+    html = _r.sub(r'(class="cy )th-(?:auto|claro)', r"\1th-escuro", html)   # Ciclo: skins escuras forcam o tema escuro (th-auto num telemovel claro dava texto escuro sobre fundo escuro)
     html = _r.sub(r"border-radius:\s*(\d+)px", lambda m: "border-radius:%dpx" % (2 if int(m.group(1)) < 999 else int(m.group(1))), html)
     html = _r.sub(r"#([0-9a-fA-F]{6})\b", lambda m: _RYOKU.get(m.group(1).lower(), m.group(0)), html)
     if "</head>" in html: return html.replace("</head>", _RYOKU_CSS + "</head>", 1)
     m = _r.match(r"\s*<!doctype[^>]*>", html, _r.I)
     return html[:m.end()] + _RYOKU_CSS + html[m.end():] if m else _RYOKU_CSS + html
+
+
+
+mediatools.SKIN = ryoku_skin
 
 
 PB_OWNER = OWNER
@@ -674,7 +767,6 @@ setInterval(tick,1000);tick();
 </script>""", "Private Browser live")
 
 
-mediatools.SKIN = ryoku_skin
 
 
 class H(BaseHTTPRequestHandler):
@@ -691,11 +783,13 @@ class H(BaseHTTPRequestHandler):
         return False
 
     def send(self, code, body, headers=None):
-        _lang = i18n.from_cookie(self.headers.get("Cookie", ""))
+        _ck = self.headers.get("Cookie") or ""
+        _lang = i18n.from_cookie(_ck)
         CUR.lang = _lang
-        if "kittheme=ryoku" in (self.headers.get("Cookie") or "") and isinstance(body, str) and body[:1] not in "{[": body = ryoku_skin(body)
         if isinstance(body, str) and _lang != i18n.SOURCE:
-            body = i18n.translate(body, _lang, "json" if body[:1] in "{[" else "html")
+            try: body = i18n.translate(body, _lang, "json" if body.lstrip()[:1] in "{[" else "html")
+            except Exception: pass
+        if "kittheme=ryoku" in _ck and isinstance(body, str) and body[:1] not in "{[": body = ryoku_skin(body)
         b = body.encode()
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -732,6 +826,11 @@ class H(BaseHTTPRequestHandler):
             body = i18n.translate(body.decode("utf-8", "replace"), i18n.from_cookie(self.headers.get("Cookie", "")), "json").encode()
         self.send_response(code); self.send_header("Content-Type", ct); self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def send_csv(self, text):
+        b = text.encode("utf-8")
+        self.send_response(200); self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="financas.csv"'); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def redirect(self, to, headers=None):
         self.send_response(303); self.send_header("Location", to)
@@ -785,11 +884,15 @@ class H(BaseHTTPRequestHandler):
         c = self.headers.get("Cookie", "")
         for part in c.split(";"):
             if part.strip().startswith("finm="):
-                return "pw" in m and hmac.compare_digest(part.strip()[5:], m_token(m))
+                tk = part.strip()[5:]
+                ok = "pw" in m and hmac.compare_digest(tk, m_token(m)) and time.time() - MLAST.get(tk, 0) < IDLE
+                if ok: MLAST[tk] = time.time()
+                return ok
         return False
 
     def m_get(self):
-        m = mload(); p = self.path.rstrip("/")
+        m = mload(); p = self.path.split("?")[0].rstrip("/")
+        _ym = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("m") or [""])[0]
         if p.startswith("/logout"):
             return self.redirect("/finance/", {"Set-Cookie": "finm=; Path=/finance; Max-Age=0; HttpOnly; Secure; SameSite=Strict"})
         if p == "/m/gym/treino":
@@ -801,11 +904,13 @@ class H(BaseHTTPRequestHandler):
         if "pw" not in m or not self.m_cookie_ok(m):
             return self.send(200, m_page(m, m_banner(m, "setup" if "pw" not in m else "login"), "membro"))
         if p == "/m/home" or p == "":
-            return self.send(200, m_page(m, m_finance(m), "Finanças"))
+            return self.send(200, m_page(m, m_finance(m, _ym), "Finanças"))
+        if p == "/m/export.csv":
+            return self.send_csv(fin_plus.export_csv(m, (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("m") or [None])[0]))
         return self.send(404, page("não encontrado"))
 
     def m_post(self):
-        m = mload(); f = self.form()
+        m = mload(); f = self.form(fin_plus.limit(self.path[2:]))
         back = "/finance/m/gym" if urllib.parse.urlsplit(self.headers.get("Referer", "")).path.rstrip("/").endswith("/gym") else "/finance/m/home"
         if self.path == "/m/setpw":
             if "pw" in m: return self.send(403, page("Já tens palavra-passe definida."))
@@ -814,11 +919,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, m_page(m, '<p class="red">Palavras-passe diferentes ou com menos de 8 caracteres.</p><a href="/finance/m/home">voltar</a>', "membro"))
             salt = secrets.token_hex(16)
             m["pw"] = {"salt": salt, "hash": m_hash(pw, salt)}; msave(m)
-            return self.redirect(back, {"Set-Cookie": f"finm={m_token(m)}; Path=/finance; Max-Age=600; HttpOnly; Secure; SameSite=Strict"})
+            MLAST[m_token(m)] = time.time(); return self.redirect(back, {"Set-Cookie": f"finm={m_token(m)}; Path=/finance; Max-Age=600; HttpOnly; Secure; SameSite=Strict"})
         if self.path == "/m/login":
             if "pw" not in m: return self.redirect("/finance/m/home")
             if hmac.compare_digest(m_hash(f.get("pw", ""), m["pw"]["salt"]), m["pw"]["hash"]):
-                return self.redirect(back, {"Set-Cookie": f"finm={m_token(m)}; Path=/finance; Max-Age=600; HttpOnly; Secure; SameSite=Strict"})
+                MLAST[m_token(m)] = time.time(); return self.redirect(back, {"Set-Cookie": f"finm={m_token(m)}; Path=/finance; Max-Age=600; HttpOnly; Secure; SameSite=Strict"})
             return self.send(200, m_page(m, '<p class="red">Palavra-passe errada.</p><a href="/finance/m/home">voltar</a>', "membro"))
         if self.path == "/m/quiz":
             q = {k: f.get(k, "")[:500] for k in ("objetivo", "dias", "nivel", "equipamento", "duracao", "lesoes", "saude")}
@@ -832,6 +937,9 @@ class H(BaseHTTPRequestHandler):
             return self.redirect("/finance/m/gym")
         if not self.m_cookie_ok(m):
             return self.redirect("/finance/m/home")
+        if self.path[2:] in fin_plus.ROUTES:
+            _ym = fin_plus.post(self.path[2:], f, m); msave(m)
+            return self.redirect("/finance/m/home?m=" + _ym + fin_plus.anchor(self.path[2:]))
         if self.path == "/m/recurring/add":
             try:
                 day = int(f["day"]); amt = round(float(f["amount"].replace(",", ".")), 2)
@@ -847,6 +955,26 @@ class H(BaseHTTPRequestHandler):
             try: m["debts"].append({"name": f["name"][:60], "amount": round(float(f["amount"].replace(",", ".")), 2)})
             except (KeyError, ValueError): return self.send(200, m_page(m, '<p class="red">Dados inválidos.</p>', "Finanças"))
             msave(m); return self.redirect("/finance/m/home")
+        if self.path == "/m/debt/due":
+            try:
+                i = int(f["i"]); day = f.get("day", "").strip()
+                if day == "": m["debts"][i].pop("due_day", None)
+                else:
+                    day = int(day)
+                    if not 1 <= day <= 31: raise ValueError
+                    m["debts"][i]["due_day"] = day
+                msave(m)
+            except (KeyError, ValueError, IndexError):
+                return self.send(200, m_page(m, '<p class="red">Dia inválido.</p><a href="/finance/m/home">voltar</a>', "Finanças"))
+            return self.redirect("/finance/m/home")
+        if self.path == "/m/debt/pay":
+            try:
+                i = int(f["i"]); p = round(float(f["paid"].replace(",", ".")), 2); x = m["debts"][i]
+                if p <= 0: raise ValueError
+                x["amount"] = round(float(x["amount"]) - p, 2)
+                if x["amount"] <= 0.005: del m["debts"][i]
+            except (KeyError, ValueError, IndexError): pass
+            msave(m); return self.redirect("/finance/m/home")
         if self.path == "/m/debt/del":
             try: del m["debts"][int(f["i"])]
             except (KeyError, ValueError, IndexError): pass
@@ -855,6 +983,8 @@ class H(BaseHTTPRequestHandler):
             try: m["goals"].append({"name": f["name"][:60], "target": round(float(f["target"].replace(",", ".")), 2), "deadline": f.get("deadline", "")})
             except (KeyError, ValueError): return self.send(200, m_page(m, '<p class="red">Dados inválidos.</p>', "Finanças"))
             msave(m); return self.redirect("/finance/m/home")
+        if self.path == "/m/goal/progress":
+            update_goal_progress(m["goals"],f); msave(m); return self.redirect("/finance/m/home")
         if self.path == "/m/goal/del":
             try: del m["goals"][int(f["i"])]
             except (KeyError, ValueError, IndexError): pass
@@ -862,9 +992,10 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/m/add":
             try:
                 amount = round(float(f["amount"].replace(",", ".")), 2); date = datetime.date.fromisoformat(f["date"]).isoformat()
-            except (KeyError, ValueError): return self.send(200, m_page(m, '<p class="red">Dados inválidos.</p>', "Finanças"))
+            except (KeyError, ValueError): return self.send(200, m_page(m, '<p class="red">Dados inválidos (valor ou data).</p><a href="/finance/m/home">voltar</a>', "Finanças"))
+            f["type"] = {"expense": "gasto", "income": "ganho", "earning": "ganho", "gain": "ganho"}.get(f.get("type"), f.get("type"))
             if amount <= 0 or f.get("type") not in ("gasto", "ganho") or f.get("category") not in CATS:
-                return self.send(200, m_page(m, '<p class="red">Dados inválidos.</p>', "Finanças"))
+                return self.send(200, m_page(m, '<p class="red">Dados inválidos (valor, tipo ou categoria: %s / %s / %s).</p><a href="/finance/m/home">voltar</a>' % (html.escape(str(amount)), html.escape(str(f.get("type"))), html.escape(str(f.get("category")))), "Finanças"))
             m["movements"].append({"date": date, "type": f["type"], "category": f["category"], "amount": amount, "note": f.get("note", "")[:120]})
             msave(m); return self.redirect("/finance/m/home")
         return self.send(404, page("não encontrado"))
@@ -880,39 +1011,53 @@ class H(BaseHTTPRequestHandler):
             if p == "/glucose/dose":
                 j = self.read_json(2000); g = j.get("glucose")
                 return self.send(200, json.dumps(glucose.dose(None if g is None else float(g), float(j.get("carbs") or 0))))
+            if p == "/glucose/diet":
+                import glucose_corr, health as _h
+                lang = i18n.from_cookie(self.headers.get("Cookie", ""))
+                with glucose.LOCK:
+                    gd = glucose.load()
+                try: tips = glucose_corr.gen_diet(gd, _h.load(OWNER), lang)
+                except Exception as e: return self.send(200, json.dumps({"error": str(e)[:200]}))
+                with glucose.LOCK:
+                    gd = glucose.load(); gd["diet_tips"] = {"tips": tips, "date": time.strftime("%Y-%m-%d"), "lang": lang}; glucose.save(gd)
+                return self.send(200, json.dumps({"ok": True}))
             if p == "/glucose/log":
                 j = self.read_json(20000); u = float(j["units"])
                 if not 0 <= u <= 100: raise ValueError
                 g = j.get("glucose"); c = j.get("carbs")
-                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba", "refeicao") else "fiasp"
-                if kind == "refeicao": u = 0.0  # refeição pré-treino: sem insulina
+                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba", "refeicao", "pos_treino") else "fiasp"
+                if kind in ("refeicao", "pos_treino"): u = 0.0  # refeição pré-treino / glicose pós-treino: sem insulina
                 glucose.add_log(kind, u,
                                 None if g is None else float(g), None if c is None else float(c), j.get("items") or [])
                 return self.send(200, json.dumps({"ok": True}))
             if p == "/glucose/log_manual":
                 j = self.read_json(3000)
-                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba") else "fiasp"
-                u = float(j["units"])
-                if not 0 < u <= (150 if kind == "tresiba" else 100): raise ValueError
+                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba", "refeicao", "pos_treino") else "fiasp"
+                u = 0.0 if kind in ("refeicao", "pos_treino") else float(j["units"])  # refeição pré-treino: sem insulina
+                if not 0 <= u <= (150 if kind == "tresiba" else 100) or (kind not in ("refeicao", "pos_treino") and u <= 0): raise ValueError
                 ts = glucose.parse_when(j["when"])
                 g = j.get("glucose"); g = None if g in (None, "") else float(g)
                 if g is None:
                     r = glucose.reading_near(ts); g = r["v"] if r else None
                 if g is not None and not 20 <= g <= 600: raise ValueError
+                if kind == "pos_treino" and g is None: raise ValueError
                 c = j.get("carbs"); c = None if c in (None, "") else float(c)
                 if c is not None and not 0 <= c <= 500: raise ValueError
+                if kind == "refeicao" and not (c and c > 0): raise ValueError
                 glucose.add_manual(kind, u, ts, g, c, str(j.get("note") or "")[:60])
                 return self.send(200, json.dumps({"ok": True}))
             if p == "/glucose/log_edit":
                 j = self.read_json(3000)
-                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba") else "fiasp"
-                u = float(j["units"])
-                if not 0 < u <= (150 if kind == "tresiba" else 100): raise ValueError
+                kind = j.get("kind") if j.get("kind") in ("fiasp", "tresiba", "refeicao", "pos_treino") else "fiasp"
+                u = 0.0 if kind in ("refeicao", "pos_treino") else float(j["units"])  # refeição pré-treino: sem insulina
+                if not 0 <= u <= (150 if kind == "tresiba" else 100) or (kind not in ("refeicao", "pos_treino") and u <= 0): raise ValueError
                 ts = glucose.parse_when(j["when"], 400)
                 g = j.get("glucose"); g = None if g in (None, "") else float(g)
                 if g is not None and not 20 <= g <= 600: raise ValueError
+                if kind == "pos_treino" and g is None: raise ValueError
                 c = j.get("carbs"); c = None if c in (None, "") else float(c)
                 if c is not None and not 0 <= c <= 500: raise ValueError
+                if kind == "refeicao" and not (c and c > 0): raise ValueError
                 ok = glucose.edit_log(float(j["t"]), kind, u, ts, g, c, str(j.get("note") or "")[:60])
                 return self.send(200, json.dumps({"ok": True} if ok else {"error": "Registo não encontrado."}))
             if p == "/glucose/log_del":
@@ -921,12 +1066,18 @@ class H(BaseHTTPRequestHandler):
             if p == "/glucose/meal":
                 j = self.read_json(6_000_000); base64.b64decode(j["image"], validate=True)
                 try: return self.send(200, json.dumps(glucose.read_meal(j["image"])))
-                except Exception as e: return self.send(200, json.dumps({"error": "Não consegui analisar a foto: " + str(e)[:100]}))
+                except Exception as e: return self.send(200, json.dumps({"error": "Não consegui analisar a foto: " + str(e)[:300]}))
             f = self.form()
             if p == "/glucose/add":
                 v = float(f["v"].replace(",", "."))
                 if not 20 <= v <= 600: raise ValueError
                 glucose.merge([{"t": time.time(), "v": v}])
+            elif p == "/glucose/rules":
+                if f.get("reset"):
+                    with glucose.LOCK:
+                        d = glucose.load(); d.pop("rules", None); glucose.save(d)
+                else:
+                    glucose.set_rules(f)
             elif p == "/glucose/basal":
                 v = float(f["v"].replace(",", "."))
                 if not 0 < v <= 150: raise ValueError
@@ -938,7 +1089,7 @@ class H(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             if p in ("/glucose/log_manual", "/glucose/log_edit", "/glucose/log_del", "/glucose/log"):
                 return self.send(200, json.dumps({"error": "Valores inválidos: confirma a hora (até 30 dias atrás), as unidades e a glicose."}))
-            return self.send(200, page('<p class="red">Valor inválido.</p><a href="/finance/glucose">voltar</a>'))
+            return self.send(200, page('<p class="red">%s</p><a href="/finance/glucose">voltar</a>' % html.escape(glucose.error_text(p, sys.exc_info()[1]))))
         return self.redirect("/finance/glucose")
 
     def do_GET(self):
@@ -966,7 +1117,7 @@ class H(BaseHTTPRequestHandler):
             except OSError: return self.send(404, "nao existe")
             self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "public, max-age=604800")
             self.send_header("Content-Length", str(len(_b))); self.end_headers(); return self.wfile.write(_b)
-        u = who(self.headers); CUR.u = u
+        u = who(self.headers); CUR.u = u; CUR.lang = _i18n.from_cookie(self.headers.get('Cookie', ''))
         if self.path.split("?")[0].rstrip("/") == "/prefs":
             if not u: return self.send(403, json.dumps({"error": "sem acesso"}))
             return self.send(200, json.dumps(extras.prefs_get(HUB, u), ensure_ascii=False))
@@ -996,7 +1147,7 @@ class H(BaseHTTPRequestHandler):
             if pth == "/emails":
                 sug = () if u == MEMBER else ()
                 return self.send(200, page(extras.emails_page(self.headers.get("Cookie", ""), sug), "Emails"))
-            if pth == "/compose": return self.send(200, page(study.CSS + extras.COMPOSE, "Compor"))
+            if pth == "/compose": return self.send(200, page(study.CSS + extras.COMPOSE.replace("__DRAFT_OWNER__", hashlib.sha256(u.encode()).hexdigest()), "Compor"))
             if pth == "/prompt": return self.send(200, page(study.CSS + extras.PROMPT, "Prompts"))
             fq = re.sub(r"\s", "", (qq.get("q") or [""])[0]).upper()
             if fq and extras.FN.match(fq): return self.redirect(extras.flight_links(fq)[0][1])
@@ -1009,7 +1160,8 @@ class H(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             if not period.unlocked(u, period.load(u), self.headers.get("Cookie", "")):
                 return self.redirect("/finance/period")
-            fmt = "csv" if (q.get("fmt") or [""])[0] == "csv" else "json"
+            fmt = (q.get("fmt") or [""])[0]
+            fmt = fmt if fmt in ("csv", "ics") else "json"
             ctype, body = period.export(u, fmt)
             b = body.encode()
             self.send_response(200); self.send_header("Content-Type", ctype)
@@ -1017,20 +1169,41 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff"); self.end_headers()
             return self.wfile.write(b)
-        if u and self.path.split("?")[0].rstrip("/").startswith("/mediatools"):   # Otimizar media (ampliar/video/imagem)
-            return mediatools.route_get(self, u, i18n.from_cookie(self.headers.get("Cookie", "")), page)
         if u and self.path.split("?")[0].rstrip("/") == "/games":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            return self.send(200, page(games.render((q.get("p") or [""])[0][:10], i18n.from_cookie(self.headers.get("Cookie", "")), u), "Jogos"))
-        if u and self.path.split("?")[0].rstrip("/") == "/dreams":
-            return self.send(200, page(dreams.render(u, i18n.from_cookie(self.headers.get("Cookie", ""))), "Sonhos"))
-        if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") == "/bills":
-            return self.send(200, page(bills.render(u, i18n.from_cookie(self.headers.get("Cookie", "")), self.headers.get("Cookie", "")), "Faturas"))
-        if u and self.path.split("?")[0].rstrip("/") == "/search":      # global search over the user's own tabs
+            return self.send(200, page(games.render((q.get("p") or [""])[0][:10], _i18n.from_cookie(self.headers.get("Cookie", "")), u), "Jogos"))
+        if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") in ("/health", "/write"):
+            _g = self.path.split("?")[0].strip("/")
+            return self.send(200, groups.render(_g, u, _i18n.from_cookie(self.headers.get("Cookie", "")), u == OWNER))
+        if u and self.path.split("?")[0].rstrip("/") == "/diary/export":
             _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            return self.send(200, page(search.render(u, (_q.get("q") or [""])[0], i18n.from_cookie(self.headers.get("Cookie", "")), u == OWNER, u in MLIKE), "Pesquisa"))
+            _r = diary.export(u, self.headers.get("Cookie", ""), (_q.get("fmt") or ["txt"])[0])
+            if not _r: return self.redirect("/finance/diary")
+            b = _r[2].encode()
+            self.send_response(200); self.send_header("Content-Type", _r[0]); self.send_header("Content-Disposition", 'attachment; filename="%s"' % _r[1])
+            self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.send_header("X-Content-Type-Options", "nosniff"); self.end_headers()
+            return self.wfile.write(b)
+        if u and self.path.split("?")[0].rstrip("/") == "/diary":
+            _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self.send(200, page(diary.render(u, _i18n.from_cookie(self.headers.get("Cookie", "")), self.headers.get("Cookie", ""), "", (_q.get("d") or [""])[0], (_q.get("m") or [""])[0]), "Diário"))
+        if u and self.path.split("?")[0].rstrip("/") == "/dreams":
+            return self.send(200, page(dreams.render(u, _i18n.from_cookie(self.headers.get("Cookie", ""))), "Sonhos"))
+        if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") == "/bills/ics":
+            _b = bills.ics(u, _i18n.from_cookie(self.headers.get("Cookie", ""))).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "text/calendar; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="faturas.ics"')
+            self.send_header("Content-Length", str(len(_b))); self.end_headers(); return self.wfile.write(_b)
+        if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") == "/bills":
+            return self.send(200, page(bills.render(u, _i18n.from_cookie(self.headers.get("Cookie", "")), self.headers.get("Cookie", "")), "Faturas"))
+        if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") == "/tidy":
+            return self.send(200, page(tidy.render(u, _i18n.from_cookie(self.headers.get("Cookie", "")), self.headers.get("Cookie", "")), "Organizar e-mail"))
+        if u and self.path.split("?")[0].rstrip("/").startswith("/mediatools"):   # Otimizar média (ampliar/vídeo/imagem)
+            return mediatools.route_get(self, u, _i18n.from_cookie(self.headers.get("Cookie", "")), page)
+        if u and self.path.split("?")[0].rstrip("/") == "/search":      # pesquisa global nas abas do utilizador
+            _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self.send(200, page(search.render(u, (_q.get("q") or [""])[0], _i18n.from_cookie(self.headers.get("Cookie", "")), u == OWNER, u in MLIKE), "Pesquisa"))
         if u and self.path.split("?")[0].rstrip("/") == "/status":
-            return self.send(200, page(_status.render(i18n.from_cookie(self.headers.get("Cookie", "")), u == OWNER), "Estado"))
+            return self.send(200, page(_status.render(_i18n.from_cookie(self.headers.get("Cookie", "")), u == OWNER), "Estado"))
         if u and self.path.split("?")[0].rstrip("/") == "/focus":
             return self.send(200, page(focus.render(u, i18n.from_cookie(self.headers.get("Cookie", "")), u in (OWNER,) + MLIKE) + quiet.box(u, i18n.from_cookie(self.headers.get("Cookie", "")), "/finance/focus"), "Foco"))
         if u and self.path.split("?")[0].rstrip("/") == "/period":   # Ciclo: every user, separate data per account
@@ -1040,8 +1213,11 @@ class H(BaseHTTPRequestHandler):
         if u in (OWNER,) + MLIKE and self.path.split("?")[0].rstrip("/") == "/routine":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.send(200, page(study.nav("plan") + routine.render(u, (q.get("m") or [""])[0][:200]), "Rotina"))
-        if u in MLIKE and self.path.rstrip("/") in ("/glucose", "/glucose/history"):
-            return self.send(200, glucose.render_history(page))
+        if u != OWNER and self.path.split("?")[0].rstrip("/").startswith("/glucose"):   # glicose = dados só do dono
+            _gl = _i18n.from_cookie(self.headers.get("Cookie", ""))
+            if self.path.split("?")[0].rstrip("/") in ("/glucose/at", "/glucose/now"):
+                return self.send(200, json.dumps({"v": None}))
+            return self.send(200, page('<div class="box"><h2>%s</h2><p>%s</p></div>' % (("Glucose", "Glucose data is only available on the owner's account.") if _gl == "en" else ("Glicose", "Os dados de glicose só estão disponíveis na conta do dono.")), "Glicose"))
         if u == MEMBER or self.path.startswith("/m/"):
             if u not in MLIKE:
                 return self.send(200, page('<p class="red">Abre esta área com a tua conta do Odysseus.</p>'))
@@ -1068,40 +1244,28 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps({"v": None}))
         if self.path.rstrip('/') == '/glucose/now':
             return self.send(200, json.dumps(glucose.now_json()))
-        if self.path.rstrip('/') == '/glucose':
-            return self.send(200, glucose.render(page))
+        if u == OWNER and self.path.split("?")[0].rstrip('/') == '/glucose/export.csv':
+            _csv = glucose.export_csv(glucose.load(), _i18n.from_cookie(self.headers.get('Cookie', ''))).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="glicose-%s.csv"' % time.strftime("%Y-%m-%d"))
+            self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(_csv)))
+            self.end_headers(); self.wfile.write(_csv); return
+        if self.path.split("?")[0].rstrip('/') in ('/glucose', '/glucose/history'):
+            _tab = "history" if self.path.split("?")[0].rstrip('/').endswith('history') else "log"
+            return self.send(200, glucose.render(page, _i18n.from_cookie(self.headers.get('Cookie', '')), _tab))
         if not self.authed():
             return self.send(200, page(f"""<style>.lg{{max-width:340px;margin:12vh auto 0}}.lg h1{{font-size:20px;margin:0 0 12px;text-align:center}}.lg .box{{padding:18px}}.lg input{{width:100%;box-sizing:border-box;margin:4px 0}}.lg button{{width:100%;margin:8px 0 0;padding:11px}}</style><div class="lg"><h1>🔒 Finanças</h1><form method="post" action="/finance/login" class="box">
 <input type="password" name="pw" placeholder="Palavra-passe" autofocus required><button>Entrar</button></form></div>"""))
-        d = load(); today = datetime.date.today().isoformat()
-        debts = d["debts"]; total = sum(float(x["amount"]) for x in debts)
-        rows = "".join(f"<tr><td>{html.escape(x['name'])}</td><td class='red'>{eur(float(x['amount']))}</td>"
-                       f"<td><form method='post' action='/finance/debt/due' style='margin:0'><input type='hidden' name='i' value='{i}'>"
-                       f"<input name='day' size='2' inputmode='numeric' placeholder='dia' value='{html.escape(str(x.get('due_day') or ''))}' title='Dia do mês do vencimento (1-31), vazio = sem aviso'><button>OK</button></form></td></tr>"
-                       for i, x in enumerate(debts))
-        mv = sorted(d["movements"], key=lambda m: m["date"], reverse=True)[:30]
-        mrows = "".join(f"<tr><td>{m['date']}</td><td>{m['type']}</td><td>{html.escape(m['category'])}</td>"
-                        f"<td class='{'red' if m['type']=='gasto' else 'green'}'>{eur(float(m['amount']))}</td>"
-                        f"<td>{html.escape(m.get('note',''))}</td></tr>" for m in mv)
-        opts = "".join(f"<option>{c}</option>" for c in CATS)
-        body = f"""<h1>Finanças <a href="/finance/logout" style="font-size:14px;color:#aaa">sair</a></h1>
-{dash(d)}
-<div class="box"><h2>Dívidas: <span class="red">{eur(total)}</span></h2><table><tr><th>Nome</th><th>Valor</th><th>Vence dia</th></tr>{rows}</table><div style="color:#aaa;font-size:12px">Indica o dia do vencimento para receberes avisos 3 dias, 1 dia e no próprio dia.</div></div>
-{rec_box(d)}
-{chart(d)}
-{RC_UI}
-<div class="box"><h2>Novo movimento</h2><form id="nm" method="post" action="/finance/add">
-<select name="type"><option value="gasto">gasto</option><option value="ganho">ganho</option></select>
-<input type="number" step="0.01" name="amount" placeholder="valor €" required>
-<select name="category">{opts}</select>
-<input type="date" name="date" value="{today}" required>
-<input name="note" placeholder="nota (opcional)" maxlength="120"><button>Guardar</button></form></div>
-<div class="box"><h2>Últimos movimentos</h2><table><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Valor</th><th>Nota</th></tr>{mrows}</table></div>"""
+        d = load()
+        _q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        if self.path.split("?")[0] == "/export.csv":
+            return self.send_csv(fin_plus.export_csv(d, (_q.get("m") or [None])[0]))
+        body = f"""<h1>Finanças <a href="/finance/logout" style="font-size:14px;color:#aaa">sair</a></h1>""" + fin_page(d, "/finance", "/finance/", (_q.get("m") or [""])[0], RC_UI)
         self.send(200, page(body))
 
     def do_POST(self):
         self.norm()
-        u = who(self.headers); CUR.u = u
+        u = who(self.headers); CUR.u = u; CUR.lang = _i18n.from_cookie(self.headers.get('Cookie', ''))
         if self.path.split("?")[0].rstrip("/") in ("/pblive/act", "/finance/pblive/act"):
             if u != PB_OWNER: return self.send(403, json.dumps({"error": "so o dono"}))
             try: _a = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4000)) or b"{}")
@@ -1120,7 +1284,7 @@ class H(BaseHTTPRequestHandler):
             return self.setup_proxy("POST")
         if self.path.startswith("/inbox") and u in (OWNER,) + MLIKE:
             return inbox.post(self, u)
-        if u in (OWNER,) + MLIKE and self.path.split("?")[0] in ("/news/save", "/news/digest", "/compose/draft", "/prompt/gen", "/flight/add", "/flight/del", "/flight/status", "/emails/add", "/emails/del"):
+        if u in (OWNER,) + MLIKE and self.path.split("?")[0] in ("/news/save", "/news/state", "/news/digest", "/compose/draft", "/prompt/gen", "/flight/add", "/flight/del", "/flight/status", "/emails/add", "/emails/del"):
             pth = self.path.split("?")[0]
             try:
                 if pth in ("/emails/add", "/emails/del"):
@@ -1133,6 +1297,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps(extras.news_digest(u) if pth == "/news/digest" else extras.compose_draft(j)))
                 n = int(self.headers.get("Content-Length", 0) or 0)
                 f = urllib.parse.parse_qs(self.rfile.read(min(n, 20000)).decode())
+                if pth == "/news/state": return self.send(200, json.dumps(extras.news_state(u, f), ensure_ascii=False))
                 if pth == "/news/save": extras.news_save(u, f); return self.redirect(PREFIX + "/news")
                 msg = extras.flight_add(u, f) if pth == "/flight/add" else (extras.flight_refresh(u, f) if pth == "/flight/status" else extras.flight_del(u, f))
                 return self.redirect(PREFIX + "/flight" + ("?m=" + urllib.parse.quote(msg) if msg else ""))
@@ -1146,6 +1311,10 @@ class H(BaseHTTPRequestHandler):
             return study.post(self, u)
         if u and self.path.split("?")[0].rstrip("/").startswith("/mediatools"):
             return mediatools.route_post(self, u, i18n.from_cookie(self.headers.get("Cookie", "")))
+        if u and self.path.split("?")[0].rstrip("/") == "/games/save":
+            _gf = self.form()
+            games.save_action(u, _gf)
+            return self.redirect(games.back_url(_gf))
         if u and self.path.split("?")[0].rstrip("/") == "/games/alerts":
             _n = int(self.headers.get("Content-Length", 0) or 0); _q = urllib.parse.parse_qs(self.rfile.read(min(_n, 2000)).decode())
             games.alerts_set(u, (_q.get("on") or [""])[0] == "1", i18n.from_cookie(self.headers.get("Cookie", "")), _q.get("store") if (_q.get("on") or [""])[0] == "1" and "store" in _q else None)
@@ -1154,6 +1323,10 @@ class H(BaseHTTPRequestHandler):
             try: out = health.ingest(u, self.read_json(200000))
             except Exception: out = {"ok": False}
             return self.send(200, json.dumps(out))
+        if u and self.path.split("?")[0] == "/health/goals":
+            health.set_goals(u, self.form())
+            _rf = urllib.parse.urlparse(self.headers.get("Referer", "")).path
+            return self.redirect(_rf if _rf.startswith("/finance/") else "/finance/health")
         if u and self.path.split("?")[0] == "/dreams/stt":
             n = min(int(self.headers.get("Content-Length", 0) or 0), 12_000_000)
             raw = self.rfile.read(n)
@@ -1161,24 +1334,45 @@ class H(BaseHTTPRequestHandler):
             except Exception as e: out = {"text": "", "error": str(e)[:100]}
             b = json.dumps(out).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if u and self.path.startswith("/diary/"):
+            _lg = _i18n.from_cookie(self.headers.get("Cookie", "")); _ck0 = self.headers.get("Cookie", "")
+            _act = self.path.split("?")[0].rstrip("/").split("/")[-1]
+            _f = self.form(8_000_000)
+            _m, _h = diary.post(u, self.path.split("?")[0], _f, _ck0, _lg)
+            if _act in ("save", "del") and not _h:   # PRG: 303 para o dia com ?m=<código>; recarregar não reenvia o formulário
+                return self.redirect("/finance/diary?" + urllib.parse.urlencode({"d": _f.get("date", ""), "m": diary.flash_code(_m)}))
+            if _m and _act not in ("save", "del"):
+                _ck1 = _ck0
+                if "Set-Cookie" in _h and "Max-Age=0" not in _h["Set-Cookie"]: _ck1 = "dysess=" + _h["Set-Cookie"].split("dysess=")[1].split(";")[0]
+                return self.send(200, page(diary.render(u, _lg, _ck1, _m), "Diário"), _h)
+            return self.redirect("/finance/diary", _h)
         if u and self.path.startswith("/dreams/"):
             dreams.post(u, self.path.split("?")[0], self.form(), i18n.from_cookie(self.headers.get("Cookie", "")))
             return self.redirect("/finance/dreams")
         if u in (OWNER,) + MLIKE and self.path.startswith("/bills/"):
+            # Membro: mload()/msave(). Administrador e conta de teste: load()/save(), como as Finanças em /finance/
+            _mm = (u == MEMBER)
+            def _dl(): return mload() if _mm else load()
+            def _ds(x): msave(x) if _mm else save(x)
             def _add_debt(name, amount, due, ref):
-                note = name + (" (" + due + ")" if due else "") + (" ref. " + ref if ref else "")
-                if u in MLIKE: m = mload(); m.setdefault("debts", []).append({"name": note[:80], "amount": amount}); msave(m)
-                else: dd = load(); dd.setdefault("debts", []).append({"name": note[:80], "amount": amount}); save(dd)
-                return note[:80]
+                note = bills.debt_note(name, due, ref)
+                x = _dl(); x.setdefault("debts", []).append({"name": note, "amount": amount}); _ds(x)
+                return note
             def _del_debt(note):
-                if u in MLIKE: m = mload(); L_ = m.get("debts", [])
-                else: dd = load(); L_ = dd.get("debts", [])
+                x = _dl(); L_ = x.get("debts", [])
                 for y in L_:
                     if y.get("name") == note: L_.remove(y); break
-                if u in MLIKE: msave(m)
-                else: save(dd)
-            bills.post(u, self.path.split("?")[0], self.form(), self.headers.get("Cookie", ""), _add_debt, _del_debt)
+                _ds(x)
+            def _ren_debt(old, new):   # mudou a data da fatura: a dívida acompanha o nome novo
+                x = _dl(); hit = next((y for y in x.get("debts", []) if y.get("name") == old), None)
+                if not hit: return ""
+                hit["name"] = new[:80]; _ds(x); return hit["name"]
+            bills.post(u, self.path.split("?")[0], self.form(), self.headers.get("Cookie", ""), _add_debt, _del_debt, _ren_debt)
             return self.redirect("/finance/bills")
+        if u in (OWNER,) + MLIKE and self.path.startswith("/tidy/"):
+            n_ = int(self.headers.get("Content-Length", 0) or 0)
+            tidy.post(u, self.path.split("?")[0], urllib.parse.parse_qs(self.rfile.read(min(n_, 20000)).decode()), self.headers.get("Cookie", ""))
+            return self.redirect("/finance/tidy")
         if u and self.path.split("?")[0].rstrip("/") == "/quiet":       # quiet hours for automatic reminders
             _n = int(self.headers.get("Content-Length", 0) or 0); _q = urllib.parse.parse_qs(self.rfile.read(min(_n, 1000)).decode()); _g = lambda k: (_q.get(k) or [""])[0]
             quiet.save(u, _g("on") == "1", _g("from"), _g("to"))
@@ -1299,6 +1493,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({"ok": True}))
         if not self.authed() and not self.path.startswith("/gym/"):
             return self.redirect("/finance/")
+        if self.path in fin_plus.ROUTES:
+            d = load(); _ym = fin_plus.post(self.path, self.form(fin_plus.limit(self.path)), d); save(d)
+            return self.redirect("/finance/?m=" + _ym + fin_plus.anchor(self.path))
         if self.path == "/gym/chat":
             try:
                 n = int(self.headers.get("Content-Length", 0) or 0)
@@ -1315,6 +1512,31 @@ class H(BaseHTTPRequestHandler):
             d.setdefault("gym_chat", []).extend([{"r": "u", "t": msg}, {"r": "a", "t": reply}]); d["gym_chat"] = d["gym_chat"][-40:]
             save(d)
             return self.send(200, json.dumps({"reply": reply, "goals": goals, "adjustments": adj}))
+        if self.path == "/debt/add":
+            f = self.form()
+            try:
+                x = {"name": f["name"].strip()[:60], "amount": round(float(f["amount"].replace(",", ".")), 2)}
+                if not x["name"] or x["amount"] <= 0: raise ValueError
+                if f.get("day", "").strip():
+                    day = int(f["day"])
+                    if not 1 <= day <= 31: raise ValueError
+                    x["due_day"] = day
+                d = load(); d["debts"].append(x); save(d)
+            except (KeyError, ValueError): pass
+            return self.redirect("/finance/")
+        if self.path in ("/debt/pay", "/debt/del"):
+            f = self.form()
+            try:
+                i = int(f["i"]); d = load(); x = d["debts"][i]
+                if self.path == "/debt/del": del d["debts"][i]
+                else:
+                    p = round(float(f["paid"].replace(",", ".")), 2)
+                    if p <= 0: raise ValueError
+                    x["amount"] = round(float(x["amount"]) - p, 2)
+                    if x["amount"] <= 0.005: del d["debts"][i]
+                save(d)
+            except (KeyError, ValueError, IndexError): pass
+            return self.redirect("/finance/")
         if self.path == "/debt/due":
             f = self.form()
             try:
@@ -1373,11 +1595,12 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(200, json.dumps({"error": "Não consegui ler o recibo: " + str(e)[:120]}))
             return self.send(200, json.dumps(out))
-        if self.path in ("/goal/add", "/goal/del"):
+        if self.path in ("/goal/add", "/goal/del", "/goal/progress"):
             f = self.form(); d = load(); d.setdefault("goals", [])
             try:
                 if self.path == "/goal/add":
                     d["goals"].append({"name": f["name"][:60], "target": round(float(f["target"].replace(",", ".")), 2), "deadline": f.get("deadline", "")})
+                elif self.path == "/goal/progress": update_goal_progress(d["goals"],f)
                 else: del d["goals"][int(f["i"])]
             except (KeyError, ValueError, IndexError): pass
             save(d); return self.redirect("/finance/")
@@ -1387,9 +1610,10 @@ class H(BaseHTTPRequestHandler):
                 amount = round(float(f["amount"].replace(",", ".")), 2)
                 date = datetime.date.fromisoformat(f["date"]).isoformat()
             except (KeyError, ValueError):
-                return self.send(200, page('<p class="red">Dados inválidos.</p><a href="/">voltar</a>'))
+                return self.send(200, page('<p class="red">Dados inválidos (valor ou data: %s / %s).</p><a href="/finance/">voltar</a>' % (html.escape(str(f.get("amount"))), html.escape(str(f.get("date"))))))
+            f["type"] = {"expense": "gasto", "income": "ganho", "earning": "ganho", "gain": "ganho"}.get(f.get("type"), f.get("type"))
             if amount <= 0 or f.get("type") not in ("gasto", "ganho") or f.get("category") not in CATS:
-                return self.send(200, page('<p class="red">Dados inválidos.</p><a href="/">voltar</a>'))
+                return self.send(200, page('<p class="red">Dados inválidos (valor, tipo ou categoria: %s / %s / %s).</p><a href="/finance/">voltar</a>' % (html.escape(str(amount)), html.escape(str(f.get("type"))), html.escape(str(f.get("category"))))))
             d = load()
             d["movements"].append({"date": date, "type": f["type"], "category": f["category"],
                                    "amount": amount, "note": f.get("note", "")[:120]})

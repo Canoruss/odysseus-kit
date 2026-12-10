@@ -6,7 +6,8 @@ _s.path.insert(0, _o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "..")
 from kitconfig import *
 from kitconfig import secret_file
 import datetime, html, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request, uuid
-DIR = os.path.dirname(os.path.abspath(__file__))
+try: from kitconfig import HUB as DIR   # pasta de dados (config hub_dir)
+except ImportError: DIR = os.path.dirname(os.path.abspath(__file__))
 LOCK = threading.Lock()
 E = html.escape
 STATUS = ["por começar", "pesquisa", "escrita", "revisão", "entregue"]
@@ -200,7 +201,11 @@ CSS = """<style>.nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.nav a{
 .pill{display:inline-block;padding:2px 9px;border-radius:12px;background:#333;font-size:12px;margin:1px}.bar{height:6px;background:#333;border-radius:4px;overflow:hidden;margin:6px 0}
 .bar i{display:block;height:100%;background:#4aa86b}.urg{color:#f07070}.warn{color:#e0b050}.pre{white-space:pre-wrap;background:#1d2026;padding:10px;border-radius:8px;font-size:14px;line-height:1.5}
 textarea{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #444;background:#2a2e36;color:#eee;min-height:90px;font-family:inherit}
-details summary{cursor:pointer;font-weight:600;margin:6px 0}.xs{padding:3px 8px;font-size:12px}.in{min-width:140px}</style>"""
+details summary{cursor:pointer;font-weight:600;margin:6px 0}.xs{padding:3px 8px;font-size:12px}.in{min-width:140px}
+.kp{background:#262a31;border-radius:12px;padding:12px;border-left:4px solid var(--c,#4a7bd0)}.kp b{font-size:22px}
+.sx-bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:8px}.sx-col{flex:1;text-align:center}.sx-col i{display:block;background:#4a7bd0;border-radius:4px;min-height:3px}
+.sx-col i.on{background:#4aa86b}.sx-col span{font-size:11px;color:#9aa}.pom button{min-height:40px;margin:3px}
+.lg button{min-height:40px;padding:6px 12px}.lg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}</style>"""
 def nav(tab):
     items = [("", "Painel"), ("tasks", "Trabalhos"), ("sources", "Fontes"), ("courses", "Cadeiras"), ("plan", "Planeador")]
     return CSS + "<div class='nav'>" + "".join(
@@ -228,17 +233,59 @@ def card(d, t):
             f"<div class='bar'><i style='width:{prog(t)}%'></i></div></div>")
 def fmt_min(m): return f"{m//60}h{m%60:02d}" if m >= 60 else f"{m} min"
 
+WDS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+
+def study_streak(d):
+    """Dias seguidos com estudo registado (conta até hoje; se hoje ainda não estudaste, conta a partir de ontem)."""
+    days = set()
+    for t in d["tasks"]:
+        for k, v in (t.get("log") or {}).items():
+            dt = _date(k)
+            if dt and int(v) > 0: days.add(dt)
+    cur = datetime.date.today(); n = 0
+    if cur not in days: cur -= datetime.timedelta(days=1)
+    while cur in days: n += 1; cur -= datetime.timedelta(days=1)
+    return n
+
 def v_dash(d):
+    today = datetime.date.today()
     act = sorted([t for t in d["tasks"] if t.get("status") != "entregue"], key=lambda t: (_date(t.get("due", "")) or datetime.date.max))
     spent = sum(int(t.get("spent", 0)) for t in d["tasks"])
     done = sum(1 for t in d["tasks"] if t.get("status") == "entregue")
-    week = [t for t in act if (days_left(t) is not None and days_left(t) <= 7)]
-    return (f"<h1>Estudo</h1><div class='grid'><div class='card'><b>{len(act)}</b><br><span class='mut'>trabalhos em curso</span></div>"
-            f"<div class='card'><b>{len(week)}</b><br><span class='mut'>com prazo nos próximos 7 dias</span></div>"
-            f"<div class='card'><b>{done}</b><br><span class='mut'>entregues</span></div>"
-            f"<div class='card'><b>{fmt_min(spent)}</b><br><span class='mut'>de estudo registado</span></div></div>"
-            f"<h2>Próximos prazos</h2><div class='grid'>{''.join(card(d, t) for t in act[:8]) or '<p class=mut>Sem trabalhos. Cria o primeiro em Trabalhos.</p>'}</div>"
-            f"<h2>Fontes por ler</h2>" + ("<ul>" + "".join(f"<li>{apa(s)}</li>" for s in d['sources'] if not s.get('read'))[:3000] + "</ul>" if any(not s.get('read') for s in d['sources']) else "<p class=mut>Nada pendente.</p>"))
+    late = [t for t in act if (days_left(t) is not None and days_left(t) < 0)]
+    week = [t for t in act if (days_left(t) is not None and 0 <= days_left(t) <= 7)]
+    per = {}
+    for t in d["tasks"]:
+        for k, v in (t.get("log") or {}).items():
+            dt = _date(k)
+            if dt: per[dt] = per.get(dt, 0) + int(v)
+    days7 = [today - datetime.timedelta(days=i) for i in range(6, -1, -1)]
+    mx = max([per.get(x, 0) for x in days7] + [1])
+    chart = "".join(f"<div class='sx-col'><i class='{'on' if x == today else ''}' style='height:{max(4, int(100 * per.get(x, 0) / mx))}%' title='{fmt_min(per.get(x, 0))}'></i><span>{WDS[x.weekday()]}</span></div>" for x in days7)
+    up = {}
+    for t in act:
+        n = days_left(t)
+        if n is not None and 0 <= n <= 14: up.setdefault(_date(t["due"]), []).append(t)
+    prazos = "".join(f"<div class='card' style='margin:6px 0'><b><span>{WDS[dt.weekday()]}</span> {dt.strftime('%d/%m')}</b>" + "".join(
+        f"<br><a href='{PFX}/study?tab=task&t={t['id']}' style='color:#fff'>{E(t['title'])}</a> <span class='mut'>{E(cname(d, t.get('course'))[0])}</span>" for t in ts) + "</div>"
+        for dt, ts in sorted(up.items()))
+    nxt = []
+    for t in act:
+        pend = [x for x in t.get("steps", []) if not x.get("d")]
+        if pend: nxt.append((t, pend[0]))
+    nxt_html = ("<h2>Próximos passos</h2><div class='card'>" + "".join(
+        f"<div style='margin:5px 0'>○ {E(x['t'])} <span class='mut'>· <a href='{PFX}/study?tab=task&t={t['id']}' style='color:#9ab'>{E(t['title'][:50])}</a></span></div>" for t, x in nxt[:5]) + "</div>") if nxt else ""
+    late_html = "".join(f"<div class='card' style='--c:#f07070;margin:6px 0'><a href='{PFX}/study?tab=task&t={t['id']}' style='color:#fff'><b>{E(t['title'])}</b></a> <span class='urg'>atrasado {-days_left(t)} d</span></div>" for t in late)
+    kpis = (f"<div class='grid'><div class='kp'><b>{len(act)}</b><br><span class='mut'>trabalhos em curso</span></div>"
+            f"<div class='kp' style='--c:#e0b050'><b>{len(week)}</b><br><span class='mut'>prazos nos próximos 7 dias</span></div>"
+            f"<div class='kp' style='--c:#4aa86b'><b>{done}</b><br><span class='mut'>entregues</span></div>"
+            f"<div class='kp' style='--c:#a04ad0'><b>{fmt_min(spent)}</b><br><span class='mut'>de estudo registado</span></div>"
+            f"<div class='kp' style='--c:#d0714a'><b>🔥 {study_streak(d)}</b><br><span class='mut'>dias seguidos a estudar</span></div></div>")
+    return (f"<h1>Estudo</h1>{kpis}"
+            f"<h2>Esta semana <span class='mut'>({fmt_min(sum(per.get(x, 0) for x in days7))})</span></h2><div class='card'><div class='sx-bars'>{chart}</div></div>"
+            + (f"<h2 class='urg'>Atrasados</h2>{late_html}" if late else "")
+            + nxt_html + f"<h2>Próximos prazos (14 dias)</h2>{prazos or '<p class=mut>Sem prazos nas próximas duas semanas.' + (' Cria o primeiro em Trabalhos.' if not d['tasks'] else '') + '</p>'}"
+            f"<h2>Fontes por ler</h2>" + ("<ul>" + "".join(f"<li>{apa(s)}</li>" for s in [x for x in d['sources'] if not x.get('read')][:30]) + "</ul>" if any(not x.get('read') for x in d['sources']) else "<p class=mut>Nada pendente.</p>"))
 
 def course_opts(d, sel=""):
     return "<option value=''>— cadeira —</option>" + "".join(f"<option value='{c['id']}'{' selected' if c['id']==sel else ''}>{E(c['name'])}</option>" for c in d["courses"])
@@ -249,9 +296,34 @@ def v_tasks(d):
     for st in STATUS:
         ts = [t for t in d["tasks"] if t.get("status", STATUS[0]) == st]
         ts.sort(key=lambda t: (_date(t.get("due", "")) or datetime.date.max))
-        if ts: rows += f"<h2>{st.capitalize()} <span class='mut'>({len(ts)})</span></h2><div class='grid'>{''.join(card(d, t) for t in ts)}</div>"
+        if ts: rows += f"<h2>{st.capitalize()}<span class='mut'> ({len(ts)})</span></h2><div class='grid'>{''.join(card(d, t) for t in ts)}</div>"
+    empty = "" if rows else "<p class=mut>Ainda sem trabalhos. Cria o primeiro aqui em cima e adiciona-lhe etapas e fontes.</p>"
     return (f"<h1>Trabalhos</h1><div class='card'><form method='post' action='{PFX}/study/task_add'><input class='in' name='title' placeholder='Título do trabalho' required style='min-width:220px'>"
-            f"<select name='course'>{course_opts(d)}</select><select name='type'>{flt}</select><input type='date' name='due'><button>Criar</button></form></div>{rows}")
+            f"<select name='course'>{course_opts(d)}</select><select name='type'>{flt}</select><input type='date' name='due'><button>Criar</button></form></div>{rows}{empty}")
+
+def conversation_origin(row):
+    link=row.get("origin","")
+    if not re.fullmatch(r"/#ody-msg=[A-Za-z0-9%._~-]+&at=\d+(?:&id=[\w-]+)?",link): return ""
+    return '<p><a target="_top" href="'+E(link)+'">Abrir mensagem original</a></p>'
+
+def pom_html(t):
+    """Pomodoro: 25 ou 50 min, pausar/continuar e reiniciar. Conta pelo relógio (aguenta o ecrã bloqueado). Ao terminar regista o tempo no trabalho."""
+    js = ("var PT_=null,S=1500,PL=1500,END=0;function pomFmt(){document.getElementById('pt').textContent=String(Math.floor(S/60)).padStart(2,'0')+':'+String(S%60).padStart(2,'0')}"
+          "function pomSet(m){if(PT_)return;PL=m*60;S=PL;pomFmt()}"
+          "function pomReset(){clearInterval(PT_);PT_=null;S=PL;pomFmt();document.getElementById('pgo').textContent='Iniciar'}"
+          "function pomTick(){S=Math.max(0,Math.round((END-Date.now())/1000));pomFmt();if(S>0)return;clearInterval(PT_);PT_=null;"
+          "document.getElementById('pgo').textContent='Iniciar';"
+          "fetch('TPFX/study/spent',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'t=TID&ajax=1&m='+Math.round(PL/60)})"
+          ".then(function(r){if(!r.ok)throw 0;location.reload()}).catch(function(){alert('Não consegui registar o tempo. Tenta outra vez.')})}"
+          "function pomGo(){if(PT_){clearInterval(PT_);PT_=null;document.getElementById('pgo').textContent='Continuar';return}"
+          "END=Date.now()+S*1000;document.getElementById('pgo').textContent='Pausar';PT_=setInterval(pomTick,1000)}")
+    js = js.replace("TPFX", PFX).replace("TID", t["id"])
+    manual = (f"<form method='post' action='{PFX}/study/spent' class='lg' style='margin-top:10px'><input type='hidden' name='t' value='{t['id']}'>"
+              f"<span class='mut'>Registar tempo já feito:</span> <button name='m' value='15' class='xs'>+15 min</button> <button name='m' value='30' class='xs'>+30 min</button> <button name='m' value='60' class='xs'>+1 h</button></form>")
+    return ("<div class='card pom' style='margin:10px 0'><h2>⏱ Foco (pomodoro)</h2><span id='pt' style='font-size:34px'>25:00</span><br>"
+            "<button type='button' onclick='pomSet(25)'>25 min</button> <button type='button' onclick='pomSet(50)'>50 min</button> "
+            "<button type='button' id='pgo' onclick='pomGo()'>Iniciar</button> <button type='button' onclick='pomReset()'>Reiniciar</button>"
+            "<br><span class='mut'>ao terminar regista o tempo neste trabalho</span>" + manual + "<script>" + js + "</script></div>")
 
 def v_task(d, t, msg=""):
     n, col = cname(d, t.get("course"))
@@ -262,18 +334,15 @@ def v_task(d, t, msg=""):
                     f"<form method='post' action='{PFX}/study/step_del' style='display:inline'><input type='hidden' name='t' value='{t['id']}'><input type='hidden' name='i' value='{i}'><button class='xs' style='background:#333'>×</button></form></li>"
                     for i, s in enumerate(t.get("steps", [])))
     stat = "".join(f"<option{' selected' if s == t.get('status') else ''}>{s}</option>" for s in STATUS)
-    sl = "".join(f"<div class='card' style='margin:6px 0'>{apa(s)}<br><span class='mut'>{E(s.get('notes',''))}</span></div>" for s in srcs) or "<p class=mut>Sem fontes ligadas. Adiciona em Fontes.</p>"
+    sl = "".join(f"<div class='card' style='margin:6px 0'>{apa(s)}{conversation_origin(s)}<br><span class='mut'>{E(s.get('notes',''))}</span></div>" for s in srcs) or "<p class=mut>Sem fontes ligadas. Adiciona em Fontes.</p>"
     sid_opts = "".join(f"<option value='{s['id']}'>{E((s.get('title') or '')[:50])}</option>" for s in d["sources"])
-    return (f"<p><a href='{PFX}/study?tab=tasks' style='color:#9ab'>← Trabalhos</a></p>{('<p>'+E(msg)+'</p>') if msg else ''}"
+    return (f"<p><a href='{PFX}/study?tab=tasks' style='color:#9ab'>← Trabalhos</a> · <a href='{PFX}/study?tab=sources&t={t['id']}'>Adicionar fonte a este trabalho</a></p>{('<p>'+E(msg)+'</p>') if msg else ''}"
             f"<h1 style='border-left:5px solid {col};padding-left:10px'>{E(t['title'])}</h1><p><span class='pill'>{E(n)}</span><span class='pill'>{E(t.get('type',''))}</span> {due_html(t)} · "
             f"<span class='mut'>estudo registado: {fmt_min(int(t.get('spent',0)))}</span></p>"
             f"<div class='card'><form method='post' action='{PFX}/study/task_set'><input type='hidden' name='t' value='{t['id']}'>"
             f"<select name='status'>{stat}</select><select name='course'>{course_opts(d, t.get('course',''))}</select><input type='date' name='due' value='{E(t.get('due',''))}'>"
             f"<input name='grade' placeholder='nota (0-20)' value='{E(str(t.get('grade','')))}' style='width:110px'><input name='weight' placeholder='peso %' value='{E(str(t.get('weight','')))}' style='width:80px'><button>Guardar</button></form></div>"
-            f"<div class='card' style='margin:10px 0'><h2>⏱ Foco (pomodoro)</h2><span id='pt' style='font-size:34px'>25:00</span> "
-            f"<button type='button' onclick='pom()'>Iniciar 25 min</button><span class='mut'> no fim soma 25 min ao trabalho</span></div>"
-            f"<script>var T=null,S=1500;function pom(){{if(T)return;T=setInterval(function(){{S--;document.getElementById('pt').textContent=String(Math.floor(S/60)).padStart(2,'0')+':'+String(S%60).padStart(2,'0');"
-            f"if(S<=0){{clearInterval(T);fetch('{PFX}/study/spent',{{method:'POST',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:'t={t['id']}&m=25'}}).then(function(){{location.reload()}})}}}},1000)}}</script>"
+            f"{pom_html(t)}"
             f"<h2>Etapas</h2><ul style='list-style:none;padding-left:0'>{steps}</ul><form method='post' action='{PFX}/study/step_add'><input type='hidden' name='t' value='{t['id']}'>"
             f"<input class='in' name='s' placeholder='Nova etapa' required style='min-width:220px'><button>Adicionar</button></form>"
             f"<h2>Estrutura</h2>{('<div class=pre>'+E(t['outline'])+'</div>') if t.get('outline') else '<p class=mut>Ainda sem estrutura.</p>'}"
@@ -284,18 +353,18 @@ def v_task(d, t, msg=""):
             f"<textarea name='text' placeholder='Cola o texto OU um link (artigo, PDF online)'></textarea><label class='mut'>ou envia um PDF (até 15 MB): <input type='file' name='file' accept='.pdf,.txt'></label><br><select name='src'><option value=''>— guardar nas notas do trabalho —</option>{sid_opts}</select><button>Resumir</button></form></div>"
             f"<div class='card' style='margin-top:8px'><form method='post' action='{PFX}/study/ai_review'><input type='hidden' name='t' value='{t['id']}'><b>Rever o que escreveste</b>"
             f"<textarea name='text' placeholder='Cola o teu texto: dou feedback de clareza, estrutura e argumentos' required></textarea><button>Rever</button></form></div>"
-            f"<h2>Notas</h2><form method='post' action='{PFX}/study/notes'><input type='hidden' name='t' value='{t['id']}'><textarea name='notes' style='min-height:200px'>{E(t.get('notes',''))}</textarea><button>Guardar notas</button></form>"
+            f"{conversation_origin(t)}<h2>Notas</h2><form method='post' action='{PFX}/study/notes'><input type='hidden' name='t' value='{t['id']}'><textarea name='notes' style='min-height:200px'>{E(t.get('notes',''))}</textarea><button>Guardar notas</button></form>"
             f"<h2>Fontes deste trabalho</h2>{sl}"
             f"<form method='post' action='{PFX}/study/task_del' onsubmit=\"return confirm('Apagar este trabalho?')\" style='margin-top:20px'><input type='hidden' name='t' value='{t['id']}'><button style='background:#7a3a3a'>Apagar trabalho</button></form>")
 
-def v_sources(d, q="", msg=""):
+def v_sources(d, q="", msg="", tid=""):
     ql = q.lower()
     ss = [s for s in d["sources"] if not ql or ql in json.dumps(s, ensure_ascii=False).lower()]
-    tasks = "<option value=''>— trabalho —</option>" + "".join(f"<option value='{t['id']}'>{E(t['title'][:40])}</option>" for t in d["tasks"])
+    tasks = "<option value=''>— trabalho —</option>" + "".join(f"<option value='{t['id']}' {selected}>{E(t['title'][:40])}</option>" for t in d["tasks"] for selected in ["selected" if t["id"] == tid else ""])
     rows = ""
     for s in ss:
         tt = find(d["tasks"], s.get("task", ""))
-        rows += (f"<div class='card' style='margin:6px 0'>{apa(s)}<br><span class='mut'>{E(tt['title']) if tt else ''}</span>"
+        rows += (f"<div class='card' style='margin:6px 0'>{apa(s)}{conversation_origin(s)}<br><span class='mut'>{E(tt['title']) if tt else ''}</span>"
                  f"{('<div class=pre style=margin-top:6px>'+E(s['notes'])+'</div>') if s.get('notes') else ''}"
                  f"<form method='post' action='{PFX}/study/src_read' style='display:inline'><input type='hidden' name='s' value='{s['id']}'><button class='xs'>{'lida ✓' if s.get('read') else 'marcar como lida'}</button></form> "
                  f"<form method='post' action='{PFX}/study/src_del' style='display:inline' onsubmit=\"return confirm('Apagar?')\"><input type='hidden' name='s' value='{s['id']}'><button class='xs' style='background:#7a3a3a'>apagar</button></form></div>")
@@ -320,8 +389,8 @@ def v_courses(d):
         w = sum(x[1] for x in gr)
         avg = (sum(g * p for g, p in gr) / w) if w else (sum(g for g, _ in gr) / len(gr) if gr else None)
         cs += (f"<div class='card' style='--c:{c['color']};margin:6px 0'><b>{E(c['name'])}</b> <span class='mut'>{E(c.get('prof',''))}</span><br>"
-               f"{len(ts)} trabalhos, {sum(1 for t in ts if t.get('status')=='entregue')} entregues"
-               + (f" · média <b>{avg:.1f}</b>/20" if avg is not None else "")
+               f"<div class='bar'><i style='width:{int(100 * sum(1 for t in ts if t.get('status')=='entregue') / len(ts)) if ts else 0}%'></i></div>{len(ts)} <span>trabalhos</span>, {sum(1 for t in ts if t.get('status')=='entregue')} <span>entregues</span>"
+               + (f" · <span>média</span> <b>{avg:.1f}</b>/20" if avg is not None else "")
                + f" · {fmt_min(sum(int(t.get('spent',0)) for t in ts))} de estudo"
                f"<form method='post' action='{PFX}/study/course_del' style='display:inline;float:right' onsubmit=\"return confirm('Apagar a cadeira? Os trabalhos ficam.')\"><input type='hidden' name='c' value='{c['id']}'><button class='xs' style='background:#7a3a3a'>apagar</button></form></div>")
     return (f"<h1>Cadeiras</h1><div class='card'><form method='post' action='{PFX}/study/course_add'><input class='in' name='name' placeholder='Nome da cadeira' required>"
@@ -329,7 +398,7 @@ def v_courses(d):
 
 def render(d, tab, q, tid, msg):
     if tab == "task" and find(d["tasks"], tid): return nav("tasks") + v_task(d, find(d["tasks"], tid), msg)
-    body = {"tasks": v_tasks, "sources": lambda d: v_sources(d, q, msg), "courses": v_courses}.get(tab, v_dash)(d)
+    body = {"tasks": v_tasks, "sources": lambda d: v_sources(d, q, msg, tid), "courses": v_courses}.get(tab, v_dash)(d)
     return nav(tab if tab in ("tasks", "sources", "courses") else "") + (f"<p>{E(msg)}</p>" if msg and tab not in ("sources",) else "") + body
 
 # ---------- handlers ----------
@@ -351,12 +420,14 @@ def post(h, u):
         if t: tab, tid = "task", t["id"]
         elif act.startswith("src") or act == "ai_cite": tab = "sources"
         if act == "course_add":
-            nm = f["name"].strip()[:60]
+            nm = f.get("name", "").strip()[:60]
+            if not nm: return h.redirect(PFX + "/study?tab=courses&m=" + urllib.parse.quote("Falta o nome da cadeira."))
             if nm: d["courses"].append({"id": nid(), "name": nm, "prof": f.get("prof", "")[:60], "color": COLORS[len(d["courses"]) % len(COLORS)]})
             tab = "courses"
         elif act == "course_del":
             d["courses"] = [c for c in d["courses"] if c["id"] != f.get("c")]; tab = "courses"
         elif act == "task_add":
+            if not f.get("title", "").strip(): return h.redirect(PFX + "/study?tab=tasks&m=" + urllib.parse.quote("Falta o título do trabalho."))
             dl = f.get("due", "")
             nt = {"id": nid(), "title": f["title"].strip()[:120], "course": f.get("course", ""), "type": f.get("type", "trabalho") if f.get("type") in TYPES else "trabalho",
                   "due": dl if _date(dl) else "", "status": STATUS[0], "steps": [], "notes": "", "spent": 0}
@@ -382,7 +453,9 @@ def post(h, u):
         elif t and act == "notes":
             t["notes"] = f.get("notes", "")[:20000]; tab, tid, msg = "task", t["id"], "Notas guardadas."
         elif t and act == "spent":
-            t["spent"] = int(t.get("spent", 0)) + max(1, min(180, int(f.get("m", 25)))); ajax = True
+            mm = max(1, min(180, int(float(f.get("m", 25) or 25)))); t["spent"] = int(t.get("spent", 0)) + mm
+            lg = t.setdefault("log", {}); hoje = datetime.date.today().isoformat(); lg[hoje] = int(lg.get(hoje, 0)) + mm
+            ajax = f.get("ajax") == "1"; msg = "+%s registados neste trabalho." % fmt_min(mm)
         elif t and act == "ai_outline":
             r = json.loads(ai(PT + "És um tutor universitário. Ajudas a organizar trabalhos, sem os escrever. Devolve JSON: {\"estrutura\": [\"secção: o que cobrir\"], \"etapas\": [\"passo concreto\"], \"perguntas\": [\"pergunta de pesquisa\"]}, com 4-8 itens em cada.",
                               f"Trabalho: {t['title']}\nTipo: {t.get('type')}\nCadeira: {cname(d, t.get('course'))[0]}\nEnunciado: {f.get('brief','')}", js=True))
@@ -401,6 +474,7 @@ def post(h, u):
             t["notes"] = (t.get("notes", "") + "\n\n— Revisão (" + datetime.date.today().strftime("%d/%m") + ") —\n" + r)[:20000]
             tab, tid, msg = "task", t["id"], "Feedback acrescentado às notas."
         elif act == "src_add":
+            if not f.get("title", "").strip(): return h.redirect(PFX + "/study?tab=sources&m=" + urllib.parse.quote("Falta o título da fonte."))
             d["sources"].append({"id": nid(), "type": f.get("type") if f.get("type") in STYPES else "outro", "task": f.get("task", ""), "authors": f.get("authors", "")[:300], "year": f.get("year", "")[:6],
                                  "title": f["title"].strip()[:300], "container": f.get("container", "")[:200], "details": f.get("details", "")[:60], "url": f.get("url", "")[:400], "notes": f.get("notes", "")[:5000], "read": False})
             tab = "sources"
@@ -415,8 +489,8 @@ def post(h, u):
             tab = "sources"
         elif act == "src_del":
             d["sources"] = [s for s in d["sources"] if s["id"] != f.get("s")]; tab = "sources"
-    except (KeyError, ValueError, IndexError):
-        msg = "Dados inválidos."
+    except (KeyError, ValueError, IndexError, TypeError):
+        msg = "Dados inválidos. Confirma os campos (notas e pesos com números, datas no formato certo)."
     except Exception as e:
         msg = "A IA não respondeu (%s). Tenta outra vez." % str(e)[:60]
     with LOCK: save(u, d)

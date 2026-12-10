@@ -26,8 +26,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Bump versionCode on every release so Android upgrades in-place without uninstalling.
         // Can also override via CLI: ./gradlew assembleRelease -PversionCode=55 -PversionName=1.51
-        versionCode(project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 63)
-        versionName(project.hasProperty('versionName') ? project.property('versionName').toString() : "1.58")
+        versionCode(project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 64)
+        versionName(project.hasProperty('versionName') ? project.property('versionName').toString() : "1.59")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
