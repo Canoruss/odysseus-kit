@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "Odysseus",
-  "version": "0.13.1",
+  "version": "0.13.7",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "minimum_chrome_version": "116",
@@ -20,8 +20,7 @@
   ],
   "optional_host_permissions": [
     "https://*/*",
-    "http://*/*",
-    "<all_urls>"
+    "http://*/*"
   ],
   "background": {
     "service_worker": "background.js",

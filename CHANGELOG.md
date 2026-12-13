@@ -2,6 +2,20 @@
 
 [Português](CHANGELOG.pt.md)
 
+## Extension 0.13.7 — 2026-12-13
+
+Cumulative changes since 0.13.1 for Chrome and Edge. Android, Desktop and server versions are unchanged.
+
+- Optional Economy (Haiku), Smart (Haiku to Sonnet) and Max quality (Sonnet to Opus) profiles appear when the server offers the required models. Adaptive selects Haiku for simple tasks and Opus for complex ones. Direct selection and defaults remain available. Hybrid profiles can escalate for complex tasks, conflicts or two failed attempts. Model discovery is cached per run.
+- Haiku gets focused subgoals, examples, shorter context, action filtering and retry guidance, including on text-free destination pages. Sonnet and Opus retain their normal tools and context after escalation.
+- Cross-tab observations, current selections and ordered numeric sequences of up to 12 fields help guide decisions. The agent checks writes and selections and rechecks tracked fields before reporting success. Ambiguity, reverted values and premature completion can stop a sequence.
+- Repeated reads, alternating actions and tab switches without progress trigger loop checks. Page changes reset redundant read restrictions. Adaptive waits, cancellation, loading checks, cached tab lists and session-level site feedback reduce repeated work.
+- Separate runs per window and manual resume within 30 minutes reduce accidental repeats.
+- 23 persistent themes including Vento and Vidro, synchronized across settings and panel. English and European Portuguese interface.
+- Removed the all-schemes permission. HTTP and HTTPS access remains. The updater checks server, paths, version and extension identity, downloads up to four files concurrently, parses JSON before writing and writes the manifest last. Disk write failures can still require manual repair.
+
+Extract the ZIP into the existing extension directory and reload in Chrome or Edge. Review destinations before external actions.
+
 ## 1.8.0 — 2026-12-10
 
 Downloads: Android 1.59 · Desktop 0.3.5 (Windows/Linux) · Extension 0.13.1 — [release v1.8.0](https://github.com/Canoruss/odysseus-kit/releases/tag/v1.8.0)

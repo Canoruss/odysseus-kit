@@ -1,5 +1,9 @@
 // Keep the interface and actionable error messages available offline in both languages.
 const messages = {
+  appearance: ['Appearance', 'Aspeto'],
+  theme: ['Theme', 'Tema'],
+  themeSaved: ['Theme saved.', 'Tema guardado.'],
+  themeError: ['Could not save theme.', 'Não foi possível guardar o tema.'],
   agentMode: ['Agent', 'Agente'],
   agentWelcome: ['Tell me what to do in the browser', 'Diz-me o que fazer no navegador'],
   agentIntro: ['The agent opens tabs, searches, clicks and reads pages on its own until the goal is done. Press Stop at any time. It never types passwords or pays.', 'O agente abre separadores, pesquisa, clica e lê páginas sozinho até cumprir o objetivo. Carrega em Parar a qualquer momento. Nunca escreve palavras-passe nem paga.'],
@@ -204,11 +208,11 @@ const messages = {
   storageFail: ['The browser could not save this conversation for reopening.', 'O navegador não conseguiu guardar a conversa para a voltares a abrir.'],
   u_btn: ['Update to', 'Atualizar para'],
   u_done: ['Updated to', 'Atualizada para'],
-  u_on: ['Enable auto-update', 'Ativar atualização automática'],
-  u_on2: ['Auto-update is on', 'Atualização automática ativa'],
+  u_on: ['Choose update folder', 'Escolher pasta de atualização'],
+  u_on2: ['Update folder selected', 'Pasta de atualização selecionada'],
   u_bad: ['That folder is not the Odysseus extension.', 'Essa pasta não é a extensão Odysseus.'],
   u_fail: ['Update failed', 'A atualização falhou'],
-  u_hint: ['Pick the extension folder once (the one with manifest.json). After that the extension updates itself.', 'Escolhe a pasta da extensão uma vez (a que tem o manifest.json). Depois a extensão atualiza-se sozinha.'],
+  u_hint: ['Select the extension folder. Confirm each update in the panel. Remote updates require HTTPS.', 'Escolhe a pasta da extensão. Confirma cada atualização no painel. As atualizações remotas exigem HTTPS.'],
   unknown: ['The operation could not be completed. Try again.', 'Não foi possível concluir a operação. Tenta de novo.']
 };
 export function lang() { return chrome.i18n.getUILanguage().toLowerCase().startsWith('pt') ? 'pt-PT' : 'en'; }

@@ -1,3 +1,4 @@
+import { agentRunKey } from './run-state.js';
 import { address, getCfg, hasPerm, pullCommands } from './api.js';
 import { t } from './i18n.js';
 
@@ -10,7 +11,7 @@ async function configure() {
 }
 chrome.runtime.onInstalled.addListener(configure);
 chrome.runtime.onStartup.addListener(configure);
-chrome.windows.onRemoved.addListener(windowId => { chrome.storage.session.remove(['thread:' + windowId, 'menu:' + windowId, 'activeAgentRun']); });
+chrome.windows.onRemoved.addListener(windowId => { chrome.storage.session.remove(['thread:' + windowId, 'menu:' + windowId, agentRunKey(windowId)]).catch(() => console.warn('Window cleanup failed')); });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!Object.hasOwn(menus, info.menuItemId) || !tab?.id || info.editable || !info.selectionText?.trim()) return;
   let page; try { page = new URL(info.frameUrl || info.pageUrl || tab.url); } catch { return; }
@@ -22,7 +23,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 // Commands queued on the server (e.g. "open this video") are opened in a new tab.
+let polling = false;
 async function pollCommands() {
+  if (polling) return;
+  polling = true;
   try {
     const c = await getCfg();
     if (!c.url || !c.token || !await hasPerm(c)) return;
@@ -32,10 +36,24 @@ async function pollCommands() {
       if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) continue;
       await chrome.tabs.create({ url: u.href, active: true });
     }
-  } catch {}
+  } catch {
+    console.warn('Command poll failed');
+  } finally {
+    polling = false;
+  }
 }
-function schedulePoll() { chrome.alarms.create('cmd', { periodInMinutes: 0.5 }); }
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'cmd') pollCommands(); });
-chrome.runtime.onInstalled.addListener(schedulePoll);
-chrome.runtime.onStartup.addListener(() => { schedulePoll(); pollCommands(); });
+
+async function schedulePoll() {
+  try {
+    const alarm = await chrome.alarms.get('cmd');
+    if (alarm?.periodInMinutes !== 1) {
+      await chrome.alarms.create('cmd', { periodInMinutes: 1 });
+    }
+  } catch {
+    console.warn('Command alarm setup failed');
+  }
+}
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'cmd') return pollCommands(); });
+chrome.runtime.onStartup.addListener(pollCommands);
+// Runs on every worker load, including installation and startup.
 schedulePoll();

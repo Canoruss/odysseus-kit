@@ -2,11 +2,11 @@
 
 **English** · [Português](EXTENSION.pt.md)
 
-A side-panel assistant for Chrome, Edge and other Chromium browsers that talks to **your own Odysseus server**. Folder: [`extension/`](../extension). Version 0.13.1. No build step, no runtime dependencies, no third-party servers.
+A side-panel assistant for Chrome, Edge and other Chromium browsers that talks to **your own Odysseus server**. Folder: [`extension/`](../extension). Version 0.13.7. No build step, no runtime dependencies, no third-party servers.
 
 ## Install
 
-1. Download `odysseus-kit-extension-<version>.zip` from the [latest release](../../../releases/latest) (or use the `extension/` folder of this repository) and extract it.
+1. Download `odysseus-extension-0.13.7.zip` from the [extension release](https://github.com/Canoruss/odysseus-kit/releases/tag/extension-v0.13.7) (or use the `extension/` folder of this repository) and extract it.
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`.
 3. Pin **Odysseus** to the toolbar and click its icon on a normal web page.
 4. Open **Settings** (gear icon) and enter:

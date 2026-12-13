@@ -23,6 +23,7 @@
 body {
   margin: 0;
   background: var(--bg);
+  background-image: var(--theme-backdrop, none);
   color: var(--ink);
 }
 
@@ -729,3 +730,25 @@ footer {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+
+:root[data-theme]:not([data-theme="ryoku"]) {
+  --soft: color-mix(in srgb, var(--face), var(--ink) 7%);
+  --muted: color-mix(in srgb, var(--ink) 82%, var(--bg));
+  --accent: color-mix(in srgb, var(--ink) 75%, var(--highlight));
+  --accent-ink: var(--bg);
+  --tint: color-mix(in srgb, var(--face), var(--highlight) 10%);
+  --alert: color-mix(in srgb, var(--ink) 70%, var(--highlight));
+  --alert-bg: color-mix(in srgb, var(--face), var(--highlight) 8%);
+  --code: var(--face);
+  --ring: var(--accent);
+}
+:root[data-theme="vento"] {
+  --theme-backdrop: linear-gradient(160deg, #191d21, #090b0d 55%, #101316);
+}
+
+:root[data-theme="vidro"] {
+  --theme-backdrop: linear-gradient(160deg, #cdd9e4, #dfe7ef 55%, #d2dde8);
+}
+
+:root[data-theme="retrowave"] { --ink: #ffdbe4 !important; }
+#theme { width: 100%; padding: 8px; }

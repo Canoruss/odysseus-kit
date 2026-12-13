@@ -1,3 +1,4 @@
+import { profiles, guidedModel, routingChoice } from './strategy.js';
 // All authenticated requests pass through one origin-checked transport.
 export const DEFAULTS = { url: '', token: '', endpointId: '', model: '', profileId: '', insecureHttpOrigin: '' };
 export const getCfg = () => chrome.storage.local.get(DEFAULTS);
@@ -195,14 +196,34 @@ export async function chat(c, sid, message, attachments, onText, signal) {
   if (attachments?.length) body.set('attachments', JSON.stringify(attachments));
   return (await streamReply(c, '/api/chat_stream', { method: 'POST', body }, onText, signal)).text;
 }
-export async function agentModels(c) {
-  const d = await request(c, '/agent/models', {}, json, undefined, 15000);
+export async function agentModels(c, signal) {
+  const d = await request(c, '/agent/models', {}, json, signal, 15000);
   return Array.isArray(d?.models) ? d.models.filter(m => typeof m?.id === 'string' && typeof m?.label === 'string') : [];
 }
 export async function agentLook(c, image, question, signal) {
   return request(c, '/agent/look', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, question }) }, async (r) => r.json(), signal, 70000);
 }
 export async function agentStep(c, messages, tools, onText, signal) {
-  const { agentModel } = await chrome.storage.local.get('agentModel');
+  let { agentModel } = c.routing?.mode ? {agentModel:c.routing.mode} : await chrome.storage.local.get('agentModel');
+  if (['local:economy','local:smart','local:quality'].includes(agentModel)) {
+    const routing = c.routing || {};
+    routing.modes ??= profiles(await agentModels(c,signal));
+    const profile = routing.modes.find(m=>m.id===agentModel);
+    if (!profile) throw new Problem('badResponse');
+    agentModel = guidedModel(profile,routing,c.complexTask);
+  }
+  if (agentModel === 'local:adaptive') {
+    const choices = c.routing?.choices ?? routingChoice(await agentModels(c,signal));
+    if (c.routing) c.routing.choices = choices;
+    if (!choices) throw new Problem('badResponse');
+    agentModel = c.complexTask ? choices.complex : choices.simple;
+  }
   return streamReply(c, '/agent/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, tools, model: agentModel || 'auto' }) }, onText, signal, true);
+}
+
+export function updateRequest(c, file) {
+  if (validate(c).needsOptIn) throw new Problem('httpsRequired');
+  if (file === undefined) return request(c, '/agent/version', {}, json, undefined, 15000);
+  if (!/^(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)+$/.test(file)) throw new Problem('badResponse');
+  return request(c, '/agent/ext/' + file, {}, r => r.blob(), undefined, 30000);
 }

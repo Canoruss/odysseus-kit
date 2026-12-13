@@ -78,7 +78,13 @@ export async function domEngine(op, arg = {}) {
       count++;
     }
     document.documentElement.append(layer);
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise(resolve => {
+      let frame;
+      const timer = setTimeout(() => { cancelAnimationFrame(frame); resolve(); }, 150);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+      });
+    });
     return { ok: true, count };
   }
 
@@ -89,27 +95,30 @@ export async function domEngine(op, arg = {}) {
     const minMs = arg.minMs ?? 90;
     const started = performance.now();
     await new Promise(resolve => {
-      let quietTimer = null, maxTimer = null, lastMut = performance.now();
+      let quietTimer = null, maxTimer = null;
       const hasBusy = () => !!document.querySelector('[aria-busy="true"],[data-loading="true"],.skeleton,[class*="skeleton" i]');
       const finish = () => {
         observer.disconnect();
         clearTimeout(quietTimer);
         clearTimeout(maxTimer);
-        requestAnimationFrame(() => resolve());
+        resolve();
       };
       const schedule = () => {
         clearTimeout(quietTimer);
         const elapsed = performance.now() - started;
-        const extra = hasBusy() && elapsed < 1800 ? 220 : quietMs;
         quietTimer = setTimeout(() => {
-          if (document.readyState === 'loading' && performance.now() - started < maxMs - 200) { schedule(); return; }
+          const waited = performance.now() - started;
+          if ((document.readyState === 'loading' || (waited < 1800 && hasBusy())) && waited < maxMs - quietMs) {
+            schedule();
+            return;
+          }
           finish();
-        }, Math.max(extra, minMs - elapsed));
+        }, Math.max(quietMs, minMs - elapsed));
       };
       const observer = new MutationObserver((muts) => {
         for (const m of muts) {
+          if (m.type === 'attributes' && !/^(?:aria-.+|class|style|hidden|disabled|open|inert|role|href|value|checked|selected|data-loading|data-state|data-open|data-active|data-disabled|placeholder|readonly|required|title|alt|src)$/.test(m.attributeName)) continue;
           if (m.target?.id === '__ody_banner' || m.target?.id === '__ody_som_layer' || m.target?.closest?.('[data-ody-ignore]')) continue;
-          lastMut = performance.now();
           schedule();
           break;
         }
@@ -130,7 +139,7 @@ export async function domEngine(op, arg = {}) {
   const chatSkipNodes = privateNodes + ',iframe,input,textarea,select,option,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="searchbox"],[role="combobox"]';
 
   function isVisible(el) {
-    if (!el || !(el instanceof Element)) return false;
+    if (el?.nodeType !== Node.ELEMENT_NODE) return false;
     if (el.closest('[hidden],[inert],[aria-hidden="true"],#__ody_banner,#__ody_som_layer,[data-ody-ignore]')) return false;
     if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
     const s = getComputedStyle(el);
@@ -138,7 +147,7 @@ export async function domEngine(op, arg = {}) {
   }
 
   // Deep TreeWalker supporting open Shadow Roots and same-origin iframes
-  function readStructuredText(limit, range, includeSubtrees = true) {
+  function readStructuredText(limit, range, includeSubtrees = true, preferred = null) {
     const root = document.body;
     if (!root || !isVisible(root)) return { text: '', clipped: false };
     const parts = [];
@@ -146,14 +155,15 @@ export async function domEngine(op, arg = {}) {
     const skipSelector = range || !includeSubtrees ? chatSkipNodes : privateNodes + ',option';
 
     function walkRoot(nodeRoot) {
-      if (!nodeRoot || clipped || inspected > 55000) return;
+      if (!nodeRoot || clipped || inspected >= 55000) return;
       const walker = (nodeRoot.ownerDocument || document).createTreeWalker(
         nodeRoot,
         NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
         {
           acceptNode(n) {
             inspected++;
-            if (inspected > 55000 || (range && !range.intersectsNode(n))) return NodeFilter.FILTER_REJECT;
+            if (inspected >= 55000) return NodeFilter.FILTER_ACCEPT;
+            if ((n === preferred && nodeRoot !== preferred) || (range && !range.intersectsNode(n))) return NodeFilter.FILTER_REJECT;
             if (n.nodeType === Node.ELEMENT_NODE) {
               if (n.matches?.(skipSelector)) return NodeFilter.FILTER_REJECT;
               const s = getComputedStyle(n);
@@ -164,7 +174,7 @@ export async function domEngine(op, arg = {}) {
           }
         }
       );
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      for (let n = walker.nextNode(); n && !clipped && inspected < 55000; n = walker.nextNode()) {
         if (n.nodeType === Node.ELEMENT_NODE) {
           if (includeSubtrees && !range) {
             if (n.shadowRoot) walkRoot(n.shadowRoot);
@@ -193,8 +203,9 @@ export async function domEngine(op, arg = {}) {
         if (length >= limit || end - start > budget) { clipped = true; break; }
       }
     }
+    if (preferred && preferred !== root) walkRoot(preferred);
     walkRoot(root);
-    return { text: parts.join('').slice(0, limit), clipped: clipped || inspected > 55000 };
+    return { text: parts.join('').slice(0, limit), clipped: clipped || inspected >= 55000 };
   }
 
   if (op === 'page') return { ...meta, ...readStructuredText(20000, null, false) };
@@ -208,13 +219,13 @@ export async function domEngine(op, arg = {}) {
   // Label & Secret Detection
   function computeLabel(el) {
     const ariaLabel = el.getAttribute('aria-label');
-    if (ariaLabel?.trim()) return trim(ariaLabel, 160);
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const doc = el.ownerDocument || document;
-      const txt = labelledBy.split(/\s+/).map(id => doc.getElementById(id)?.innerText || '').join(' ');
+      const root = el.getRootNode();
+      const txt = labelledBy.split(/\s+/).map(id => root.getElementById(id)?.textContent || '').join(' ');
       if (txt.trim()) return trim(txt, 160);
     }
+    if (ariaLabel?.trim()) return trim(ariaLabel, 160);
     if (el.labels?.length) {
       const lt = Array.from(el.labels).map(l => l.innerText || '').join(' ');
       if (lt.trim()) return trim(lt, 160);
@@ -277,14 +288,14 @@ export async function domEngine(op, arg = {}) {
     if (!root || out.length >= 900) return out;
     for (const el of root.querySelectorAll(INTERACTIVE_SEL)) {
       if (out.length >= 900) break;
-      if (el.closest('#__ody_banner,#__ody_som_layer,[data-ody-ignore]')) continue;
+      if (el.closest('[hidden],[inert],[aria-hidden="true"],[data-ody-ignore]')) continue;
       out.push({ el, frameOffset, frameDoc });
     }
     // Also inspect shadow roots & same-origin iframes
-    const allEls = root.querySelectorAll('*');
-    let scanned = 0;
-    for (const el of allEls) {
-      if (++scanned > 4500 || out.length >= 900) break;
+    const walker = frameDoc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    for (let scanned = 0; scanned < 4500 && out.length < 900; scanned++) {
+      const el = walker.nextNode();
+      if (!el) break;
       if (el.id === '__ody_banner' || el.id === '__ody_som_layer') continue;
       if (el.shadowRoot) collectCandidates(el.shadowRoot, frameOffset, frameDoc, out);
       if (el.tagName === 'IFRAME' && isVisible(el)) {
@@ -292,12 +303,12 @@ export async function domEngine(op, arg = {}) {
           const doc = el.contentDocument;
           if (doc?.body) {
             const ir = el.getBoundingClientRect();
-            collectCandidates(doc, { x: frameOffset.x + ir.left, y: frameOffset.y + ir.top }, doc, out);
+            collectCandidates(doc, { x: frameOffset.x + ir.left + el.clientLeft, y: frameOffset.y + ir.top + el.clientTop }, doc, out);
           }
         } catch {}
       }
       // Pointer-cursor custom clickable elements without semantic roles (cap tightly)
-      if (!el.matches?.(INTERACTIVE_SEL) && /^(div|span|li|td|tr|label)$/i.test(el.tagName) && el.childElementCount <= 4) {
+      if (/^(div|span|li|td|tr|label)$/i.test(el.tagName) && el.childElementCount <= 4 && !el.matches(INTERACTIVE_SEL)) {
         const cs = getComputedStyle(el);
         if (cs.cursor === 'pointer' && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== 'pointer')) {
           const r = el.getBoundingClientRect();
@@ -336,9 +347,32 @@ export async function domEngine(op, arg = {}) {
     return Array.from(el.options).slice(0, 45).filter(o => !o.disabled && !o.parentElement?.disabled);
   }
 
+  const itemLabels = new WeakMap();
+  function itemLabelFor(el) {
+    const item = el.parentElement?.closest('tr,[role="row"],li,[role="listitem"],article');
+    if (!item) return '';
+    if (!itemLabels.has(item)) {
+      const title = item.querySelector('th[scope="row"],[role="rowheader"],h1,h2,h3,h4,h5,h6');
+      const cells = item.cells || item.children;
+      const firstText = Array.from(cells).slice(0, 6).find(child =>
+        child.matches('td,th,[role="cell"],[role="gridcell"],span,p') &&
+        !child.matches('[role="button"],[role="link"],[contenteditable],[onclick]') &&
+        !child.querySelector('button,input,textarea,select,[contenteditable]') &&
+        isVisible(child) && child.innerText?.trim()
+      );
+      const directText = Array.from(item.childNodes).slice(0, 12)
+        .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(' ');
+      itemLabels.set(item, trim(
+        (title && isVisible(title) ? title.innerText : '') || directText.trim() || firstText?.innerText,
+        100
+      ));
+    }
+    return itemLabels.get(item);
+  }
+
   function signatureOf(el, name, actions) {
     const opts = el.tagName === 'SELECT' ? optionsFor(el).map(o => [o.label, o.value]) : null;
-    return JSON.stringify([el.tagName, el.type || '', name, el.href || '', el.getAttribute('target'), el.getAttribute('role'), el.name || '', el.formAction || '', actions, opts]);
+    return JSON.stringify([el.tagName, el.type || '', name, el.href || '', el.getAttribute('target'), el.getAttribute('role'), el.name || '', el.formAction || '', itemLabelFor(el), actions, opts]);
   }
 
   // Hit-test occlusion check (detects if element is covered by a modal/cookie banner)
@@ -444,10 +478,6 @@ export async function domEngine(op, arg = {}) {
       const isChk = (tag === 'input' && (ty === 'checkbox' || ty === 'radio')) || role === 'checkbox' || role === 'switch' || role === 'radio';
       const checked = isChk ? (el.checked ?? el.getAttribute('aria-checked') === 'true') : undefined;
 
-      if (!guideMode && tag === 'select') {
-        const cur = [...(el.selectedOptions || [])].map(o => trim(o.text, 60)).filter(Boolean).join(', ');
-        if (cur) label = `${label} = “${cur}”`.trim();
-      }
       let currentVal;
       if (!guideMode && !secret && (tag === 'input' || tag === 'textarea') && !isChk && !['button', 'submit', 'reset'].includes(ty) && el.value) {
         currentVal = trim(el.value, 60);
@@ -462,15 +492,19 @@ export async function domEngine(op, arg = {}) {
           elements.push(entry);
         }
       } else {
-        refMap.set(id, { el });
+        refMap.set(id, { el, signature: signatureOf(el, computeLabel(el), actions) });
         els.push({
-          id,
+          id, actions,
           tag,
           type: ty || undefined,
           testid,
           role,
           label,
+          item: itemLabelFor(el) || undefined,
           value: currentVal,
+          // Only visible labels, never private option values.
+          selected: tag === 'select' && !secret ? Array.from(el.selectedOptions)
+            .slice(0, 8).map(o => trim(o.label, 60)) : undefined,
           checked,
           expanded,
           haspopup: el.getAttribute('aria-haspopup') || undefined,
@@ -491,7 +525,8 @@ export async function domEngine(op, arg = {}) {
     }
 
     globalThis.__odyRefs = { url: location.href, at: Date.now(), map: refMap };
-    const textCapture = readStructuredText(6500, null, true);
+    const main = [...document.querySelectorAll('main,[role="main"]')].find(isVisible);
+    const textCapture = readStructuredText(6500, null, true, activeModal || main);
     const modalTitle = activeModal ? trim(activeModal.getAttribute('aria-label') || activeModal.querySelector('h1,h2,h3,[class*="title" i]')?.innerText || 'Active dialog/modal', 100) : null;
     const alerts = [...document.querySelectorAll('[role="alert"],[aria-live="assertive"],.error-message,[class*="error" i]:not(script):not(style)')]
       .filter(e => isVisible(e) && e.getBoundingClientRect().height < 120)
@@ -505,6 +540,7 @@ export async function domEngine(op, arg = {}) {
       title: meta.title,
       text: textCapture.text,
       clipped: textCapture.clipped,
+      elementsClipped: scored.length > selected.length,
       modal: modalTitle,
       alerts: [...new Set(alerts)],
       scroll: getScrollSummary(),
@@ -771,6 +807,11 @@ export async function domEngine(op, arg = {}) {
     const e = entry?.el;
     if (!e || !e.isConnected) return { ok: false, msg: 'element not found or detached; page updated' };
     const label = computeLabel(e);
+    if (globalThis.__odyRefs.url !== location.href || !isVisible(e) ||
+        e.matches(':disabled,[aria-disabled="true"]') ||
+        entry.signature !== signatureOf(e, label, capabilitiesOf(e, false))) {
+      return { ok: false, msg: 'control changed since snapshot; inspect page again' };
+    }
     const secret = isSecret(e, label);
 
     e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -798,12 +839,15 @@ export async function domEngine(op, arg = {}) {
     if (a.a === 'clear') {
       if (secret) return { ok: false, msg: 'refused: secret field' };
       setEditableText(e, '', true);
+      if ((e.value ?? e.textContent) !== '') return { ok:false, msg:'Clear not confirmed' };
       return { ok: true };
     }
 
     if (a.a === 'type') {
       if (secret) return { ok: false, msg: 'refused: secret field' };
+      const expected = (a.append ? (e.value ?? e.textContent) : '') + String(a.text ?? '');
       setEditableText(e, String(a.text ?? ''), a.append !== true);
+      if ((e.value ?? e.textContent) !== expected) return { ok:false, msg:'Input mismatch. Inspect before retrying.' };
       if (a.submit) {
         if (e.form?.requestSubmit) { try { e.form.requestSubmit(); } catch { e.form.submit(); } }
         else {
@@ -816,17 +860,23 @@ export async function domEngine(op, arg = {}) {
     }
 
     if (a.a === 'select') {
-      const want = String(a.value || '').trim().toLowerCase();
+      const want = String(a.value ?? '').trim().toLowerCase();
+      if (!want || !e.matches('select,[role="combobox" i],[role="listbox" i],[aria-haspopup="listbox" i]')) {
+        return { ok:false, msg:'Expected a dropdown and a non-empty option. Inspect again.' };
+      }
       // Native <select>
       if (e.tagName === 'SELECT') {
         const opts = [...(e.options || [])];
-        const match = opts.find(x => x.value.toLowerCase() === want || x.text.trim().toLowerCase() === want)
-          || opts.find(x => x.text.trim().toLowerCase().includes(want));
-        if (!match) return { ok: false, msg: `option "${a.value}" not found in <select>` };
-        e.value = match.value;
+        const exact = opts.filter(x => x.value.toLowerCase() === want || x.text.trim().toLowerCase() === want);
+        const matches = exact.length ? exact : opts.filter(x => x.text.trim().toLowerCase().includes(want));
+        if (matches.length !== 1 || matches[0].matches(':disabled')) {
+          return { ok:false, msg:'Option missing, disabled or ambiguous. Inspect again.' };
+        }
+        const [match] = matches;
+        e.selectedIndex = match.index;
         e.dispatchEvent(new Event('input', { bubbles: true }));
         e.dispatchEvent(new Event('change', { bubbles: true }));
-        return { ok: true };
+        return e.selectedOptions[0] === match ? { ok:true, selectedLabel:trim(match.label, 60) } : { ok:false, msg:'Selection reverted' };
       }
       // Custom ARIA combobox / listbox trigger (Proposal 4)
       dispatchRealisticClick(e);

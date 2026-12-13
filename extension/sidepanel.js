@@ -1,3 +1,5 @@
+import { profiles, routingChoice, resumable } from './strategy.js';
+import { agentRunKey } from './run-state.js';
 import { agentModels, address, chat, getCfg, hasPerm, listModels, newSession, Problem, scopeOf, validate } from './api.js';
 import { applyUpdate, checkUpdate, getHandle } from './updater.js';
 import { guideTurn } from './guide.js';
@@ -274,7 +276,7 @@ function liveTurn(user, timing) {
   }
   return { update, finish, fail };
 }
-function sendAgent(goal) {
+function sendAgent(goal, resume = null) {
   run(async signal => {
     const c = await connected(signal);
     const user = { role: 'user', text: goal, sources: [], guide: true };
@@ -282,14 +284,25 @@ function sendAgent(goal) {
     let liveNode = null;
     const keep = () => { scroller.scrollTop = scroller.scrollHeight; };
     const clearLive = () => { liveNode?.remove(); liveNode = null; };
+    const start = performance.now();
+    const progress = el('div', 'note');
+    $('composer').before(progress);
+    let step = resume?.step || 1;
+    const render = () => {
+      progress.textContent = (lang() === 'pt-PT' ? 'Passo ' : 'Step ') + step + ' · ' + seconds.format((performance.now()-start)/1000);
+    };
+    const timer = setInterval(render, 1000);
+    render();
     const ui = {
+      progress(n) { step = n; render(); },
       live(text) { if (!liveNode) { liveNode = el('article', 'message assistant'); liveNode.append(el('div', 'body streaming', '')); log.append(liveNode); } liveNode.lastChild.textContent = text || '…'; keep(); },
       step(text) { clearLive(); addNote(text); keep(); },
       final(text) { clearLive(); const m = { role: 'assistant', text, partial: false, guide: true }; thread.messages.push(m); log.append(drawMessage(m)); archive(); keep(); announce(t('replyReady')); },
       error(text) { clearLive(); notice(text); }
     };
-    try { await runAuto(c, goal, signal, ui, tabs); }
+    try { await runAuto(c, goal, signal, ui, tabs, win.id, resume); }
     catch (e) { clearLive(); if (signal.aborted) addNote(t('agentStopped')); else throw e; }
+    finally { clearInterval(timer); progress.remove(); }
   });
 }
 function sendTurn(next = false) {
@@ -433,6 +446,9 @@ async function loadAgentModels() {
   try {
     const list = await agentModels(await getCfg()); if (!list.length) return;
     const { agentModel } = await chrome.storage.local.get('agentModel'); const s = $('agentModel'); s.replaceChildren();
+    const modes = profiles(list,lang()==='pt-PT');
+    if (routingChoice(list)) list.push({id:'local:adaptive',label:lang()==='pt-PT' ? 'Adaptativo · Haiku (simples) / Opus (complexas)' : 'Adaptive · Haiku (simple) / Opus (complex)'});
+    list.push(...modes);
     for (const m of list) { const o = el('option', '', m.label); o.value = m.id; s.append(o); }
     s.value = list.some(m => m.id === agentModel) ? agentModel : 'auto'; sync();
   } catch {}
@@ -460,9 +476,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && Object.keys(changes).some(k => Object.hasOwn(cfg, k))) configChanged();
   if (area === 'session' && changes[menuKey]?.newValue) { pendingMenu = changes[menuKey].newValue; takeMenu(); }
 });
-setHost(); restoreView(); sync(); loadModels(); loadAgentModels(); cleanupOrphanedRun(); pendingMenu = initialState[menuKey]; takeMenu();
+setHost(); restoreView(); sync(); loadModels(); loadAgentModels(); await restoreAgent(); pendingMenu = initialState[menuKey]; takeMenu();
 
-// ---- auto-update ----
+// ---- update notification ----
 (async () => {
   try {
     const { justUpdated } = await chrome.storage.local.get('justUpdated');
@@ -471,7 +487,38 @@ setHost(); restoreView(); sync(); loadModels(); loadAgentModels(); cleanupOrphan
     const h = await getHandle();
     const ui = (msg, label, fn) => { notice(msg); if (label) $('notice').append(' ', button(label, fn)); };
     if (!h) { ui(m.version, t('u_on'), () => chrome.runtime.openOptionsPage()); return; }
-    try { await applyUpdate(m, false); return; } catch (e) { if (e.message !== 'permission') { ui(t('u_fail') + ': ' + e.message); return; } }
     ui(m.version, t('u_btn') + ' ' + m.version, async () => { try { await applyUpdate(m, true); } catch (e) { ui(t('u_fail') + ': ' + e.message); } });
   } catch {}
 })();
+
+async function restoreAgent() {
+  const saved = await cleanupOrphanedRun(win.id, true);
+  if (!saved) return;
+  const key = agentRunKey(win.id);
+  const pt = lang() === 'pt-PT';
+  if (saved.scope !== scopeOf(cfg) || Date.now()-saved.at >= 1800000 || !saved.goal) {
+    await chrome.storage.session.remove(key);
+    return;
+  }
+  const box = el('div', 'note', (pt ? 'Tarefa interrompida · ' : 'Interrupted task · ') + saved.step + ' · ' + saved.goal.slice(0,120));
+  const button = el('button', '', pt ? 'Retomar' : 'Resume');
+  const discard = el('button', '', pt ? 'Descartar' : 'Dismiss');
+  box.append(button, discard);
+  log.append(box);
+  scroller.scrollTop = scroller.scrollHeight;
+  const current = async () => !operation && (await chrome.storage.session.get(key))[key]?.at === saved.at && !operation;
+  discard.onclick = async () => {
+    if (await current()) await chrome.storage.session.remove(key);
+    box.remove();
+  };
+  button.onclick = async () => {
+    const [tab] = await chrome.tabs.query({active:true, windowId:win.id});
+    if (!await current() || !resumable(saved, tab, scopeOf(cfg))) {
+      notice(pt ? 'Volta ao separador e à sessão originais (limite de 30 min).' : 'Return to the original tab and session within 30 minutes.');
+      return;
+    }
+    box.remove();
+    setMode('agent');
+    sendAgent(saved.goal, saved);
+  };
+}

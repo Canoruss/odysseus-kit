@@ -9,37 +9,40 @@ export function sim(a, b) {
 export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 export const RISKY = /\b(send|enviar|delete|apagar|eliminar|remove|remover|pay|pagar|submit|confirm|confirmar|cancel|cancelar|save|guardar|publish|publicar|buy|comprar|checkout|refund|reembolsar|approve|aprovar)\b/i;
 export const RECORDABLE = ['click', 'hover', 'type', 'clear', 'select', 'key', 'scroll', 'goto', 'newtab', 'search', 'back', 'wait', 'extract'];
-export const locOf = (el) => ({ tag: el.tag, label: el.label, testid: el.testid, role: el.role });
+export const locOf = (el) => ({ tag: el.tag, label: el.label, testid: el.testid, role: el.role, item: el.item });
 export function findEl(els, loc) {
   const L = (s) => String(s || '').replace(/\s*=\s*“.*”$/, '').trim().toLowerCase();
   const want = L(loc.label);
+  const eligible = els.filter(e => !e.occluded && (!loc.item || e.item === loc.item));
   if (loc.testid) {
-    const m = els.filter((e) => e.testid === loc.testid && !e.occluded);
-    const exact = m.find((e) => L(e.label) === want);
-    if (exact) return exact;
+    const m = eligible.filter(e => e.testid === loc.testid);
+    const exact = m.filter(e => L(e.label) === want);
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
     if (m.length === 1) return m[0];
   }
-  const same = els.filter((e) => (e.tag === loc.tag || (loc.role && e.role === loc.role)) && !e.occluded);
-  const exact = same.find((e) => L(e.label) === want);
-  if (exact) return exact;
+  const same = eligible.filter(e => e.tag === loc.tag || (loc.role && e.role === loc.role));
+  const exact = same.filter(e => L(e.label) === want);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
   if (want.length >= 4) {
     const part = same.filter((e) => L(e.label).length >= 4 && (L(e.label).includes(want) || want.includes(L(e.label))));
     if (part.length === 1) return part[0];
   }
   if (want.length > 30) {
     const head = want.slice(0, 18), part = same.filter((e) => L(e.label).startsWith(head));
-    if (part.length >= 1) return part[0];
+    if (part.length === 1) return part[0];
   }
   return null;
 }
 async function load() { return (await chrome.storage.local.get('playbooks')).playbooks || {}; }
 export async function findPlaybook(host, goal) {
-  const list = (await load())[host] || []; let best = null, bs = 0;
-  for (const p of list) { const s = sim(p.goal, goal); if (s > bs) { bs = s; best = p; } }
-  return bs >= 0.75 ? best : null;
+  const list = (await load())[host] || [];
+  const requested = goal.trim();
+  return list.find(p => p?.goal?.trim() === requested) || null;
 }
 export async function savePlaybook(host, goal, steps) {
-  const all = await load(), list = all[host] || [], old = list.findIndex((p) => sim(p.goal, goal) >= 0.75);
+  const all = await load(), list = all[host] || [];
+  const requested = goal.trim();
+  const old = list.findIndex(p => p?.goal?.trim() === requested);
   const pb = { goal, steps, runs: 0, fails: 0, saved: new Date().toISOString().slice(0, 10) };
   if (old >= 0) list[old] = pb; else list.push(pb);
   all[host] = list.slice(-10); await chrome.storage.local.set({ playbooks: all });

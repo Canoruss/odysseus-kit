@@ -15,6 +15,12 @@
       <h1 data-i="settings">Settings</h1>
       <form id="settingsForm" class="settings-form">
         <fieldset>
+          <legend data-i="appearance">Appearance</legend>
+          <label for="theme" data-i="theme">Theme</label>
+          <select id="theme"></select>
+          <small role="status" id="themeStatus"></small>
+        </fieldset>
+        <fieldset>
           <legend data-i="connection">Server connection</legend>
           <label for="url" data-i="serverUrl">Server address</label>
           <input id="url" type="url" required placeholder="https://odysseus.example.net" autocomplete="off" spellcheck="false" aria-describedby="urlHint">
@@ -45,6 +51,7 @@
         <p role="status" id="st" class="status"></p>
       </form>
     </main>
+    <script type="module" src="theme.js"></script>
     <script type="module" src="options.js"></script>
   </body>
 </html>

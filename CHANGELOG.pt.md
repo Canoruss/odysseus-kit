@@ -2,6 +2,29 @@
 
 [English](CHANGELOG.md)
 
+## Extensão 0.13.7 — 2026-12-13
+
+Alterações acumuladas desde a 0.13.1 para Chrome e Edge. O servidor, o Android e o Desktop mantêm as versões anteriores.
+
+### Automação e modelos
+- O painel oferece os modos Económico (Haiku), Inteligente (Haiku com passagem para Sonnet) e Máxima qualidade (Sonnet com passagem para Opus) quando o servidor disponibiliza os modelos necessários. O modo Adaptativo escolhe Haiku para tarefas simples e Opus para as complexas. A escolha direta e o modelo predefinido mantêm-se.
+- Nos modos híbridos, a complexidade, decisões contraditórias ou duas falhas podem ativar o segundo modelo. A lista de modelos fica em memória durante a tarefa.
+- O Haiku recebe subtarefas, exemplos, contexto reduzido, ações relevantes e instruções de recuperação. Ao mudar para Sonnet ou Opus, a extensão volta a fornecer o contexto e as ferramentas normais.
+- A extensão acompanha valores observados entre separadores, apresenta a seleção atual e verifica sequências numéricas reconhecidas com até 12 campos. O Haiku recebe orientação adicional quando aparece um campo numa página sem texto.
+
+### Fiabilidade e desempenho
+- Verificação de escritas e seleções, incluindo nova leitura dos campos acompanhados antes de comunicar sucesso. A extensão pode interromper sequências ambíguas, alterações revertidas e conclusões prematuras.
+- Deteção de consultas repetidas, alternância entre ações e mudanças de separador sem progresso. As consultas voltam a estar disponíveis quando a página muda.
+- Esperas adaptativas e canceláveis, verificação do carregamento e reutilização da lista de separadores. Os resultados por site ajudam a escolher estratégias durante a sessão.
+- Execuções separadas por janela e recuperação de contexto durante 30 minutos com retoma manual para reduzir o risco de repetir ações.
+
+### Interface e atualizações
+- 23 temas, incluindo Vento e Vidro. A seleção fica guardada e sincroniza o painel e as definições. Interface em português europeu e inglês.
+- Removida a permissão genérica de acesso a todos os esquemas. A extensão continua a pedir acesso a páginas HTTP e HTTPS.
+- O atualizador verifica o servidor, caminhos, versão e identidade da extensão. Transfere até quatro ficheiros em paralelo, valida os ficheiros JSON antes de escrever e grava o manifesto no fim. Uma falha de escrita em disco ainda pode exigir reinstalação manual.
+
+Para atualizar manualmente, extrai o ZIP na pasta da instalação existente e recarrega a extensão em Chrome ou Edge. Revê o destino antes de executar ações externas.
+
 ## 1.8.0 — 2026-12-10
 
 Downloads: Android 1.59 · Desktop 0.3.5 (Windows/Linux) · Extensão 0.13.1 — [release v1.8.0](https://github.com/Canoruss/odysseus-kit/releases/tag/v1.8.0)
