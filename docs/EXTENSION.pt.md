@@ -2,11 +2,11 @@
 
 [English](EXTENSION.md) · **Português**
 
-Assistente em painel lateral para Chrome, Edge e outros browsers Chromium que fala com o **teu próprio servidor Odysseus**. Pasta: [`extension/`](../extension). Versão 0.13.7. Sem compilação, sem dependências e sem servidores de terceiros.
+Assistente em painel lateral para Chrome, Edge e outros browsers Chromium que fala com o **teu próprio servidor Odysseus**. Pasta: [`extension/`](../extension). Versão 0.13.9. Sem compilação, sem dependências e sem servidores de terceiros.
 
 ## Instalar
 
-1. Descarrega `odysseus-extension-0.13.7.zip` da [release da extensão](https://github.com/Canoruss/odysseus-kit/releases/tag/extension-v0.13.7) (ou usa a pasta `extension/` deste repositório) e extrai.
+1. Descarrega `odysseus-extension-0.13.9.zip` da [release da extensão](https://github.com/Canoruss/odysseus-kit/releases/tag/extension-v0.13.9) (ou usa a pasta `extension/` deste repositório) e extrai.
 2. Abre `chrome://extensions` (ou `edge://extensions`), liga o **Modo de programador**, escolhe **Carregar sem pacote** e seleciona a pasta que tem o `manifest.json`.
 3. Fixa o **Odysseus** na barra de ferramentas e clica no ícone numa página web normal.
 4. Abre as **Definições** (roda dentada) e preenche:

@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/Canoruss/odysseus-kit?include_prereleases)](../../releases)
 ![Android](https://img.shields.io/badge/Android-1.59-3ddc84)
 ![Desktop](https://img.shields.io/badge/Desktop-0.3.5-blue)
-![Extension](https://img.shields.io/badge/Extens%C3%A3o-0.13.7-orange)
+![Extension](https://img.shields.io/badge/Extens%C3%A3o-0.13.9-orange)
 ![Languages](https://img.shields.io/badge/UI-English%20%C2%B7%20Portugu%C3%AAs-lightgrey)
 
 <p align="center"><img src="docs/img/tools.png" alt="Odysseus com a barra de ferramentas do KIT" width="85%"></p>
@@ -22,7 +22,7 @@
 | 🪟 | **Windows** | 0.3.5 | [Instalador (.exe)](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_x64-setup.exe) |
 | 🐧 | **Linux** | 0.3.5 | [AppImage](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_amd64.AppImage) · [.deb](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus_0.3.5_amd64.deb) |
 | 🤖 | **Android** | 1.59 | [Odysseus-1.59.apk](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/Odysseus-1.59.apk) · [SHA-256](https://github.com/Canoruss/odysseus-kit/releases/download/v1.8.0/SHA256SUMS) |
-| 🧩 | **Extensão Chrome / Edge** | 0.13.7 | [ZIP](https://github.com/Canoruss/odysseus-kit/releases/download/extension-v0.13.7/odysseus-extension-0.13.7.zip) · [guia](docs/EXTENSION.pt.md) |
+| 🧩 | **Extensão Chrome / Edge** | 0.13.9 | [ZIP](https://github.com/Canoruss/odysseus-kit/releases/download/extension-v0.13.9/odysseus-extension-0.13.9.zip) · [guia](docs/EXTENSION.pt.md) |
 | 🖥️ | **Ferramentas do servidor (KIT)** | 1.8.0 | [Última release](../../releases/latest) · [instalação](docs/INSTALL.pt.md) |
 
 As apps ligam-se ao **teu** servidor Odysseus; não o substituem. Ainda não tens servidor? Segue o [guia gratuito para a cloud](docs/ORACLE.pt.md) ou [instala num servidor existente](docs/INSTALL.pt.md).
@@ -63,7 +63,7 @@ Painel lateral com Chat, Guia da página e modo Agente.
 - **Aba Estado** (KIT 1.7.1): janela flutuante com o uso dos modelos para todos; disco, RAM, swap, CPU, contentores e backups para o dono.
 - **Android 1.59**: lógica da app (voz, avisos, agente, política de segurança e guarda de sessão) em Rust, mais rápida e estável; agente que confirma ações sensíveis. Código em [`android/`](android/) e [`voice-core/`](voice-core/).
 - **Desktop 0.3.5**: versão testada em Windows, com menu na bandeja e atualização automática. Código em [`desktop/`](desktop/).
-- **Extensão 0.13.7**: Guia da página, modo agente e histórico. Código em [`extension/`](extension/).
+- **Extensão 0.13.9**: Guia da página, modo agente e histórico. Código em [`extension/`](extension/).
 
 [Funcionalidades](#o-que-inclui) · [Instalação](#início-rápido) · [Extensão](docs/EXTENSION.pt.md) · [Guia de utilização](docs/GUIDE.pt.md) · [Segurança](#segurança-e-privacidade)
 

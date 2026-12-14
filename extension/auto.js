@@ -272,12 +272,17 @@ export function checkedWrite(field, action, state) {
 }
 
 // Replay a saved playbook recipe without LLM calls
+const paymentLabel = /\b(pay|pagar|pague|pagamento|payment|checkout|buy|comprar|purchase)\b/i;
+
 async function replay(c, pb, tabId, windowId, signal, ui, tabs, dbg, bannerTabs) {
   const done = [], collected = [];
   for (let i = 0; i < pb.steps.length; i++) {
     signal.throwIfAborted();
     const s = pb.steps[i], a = { ...s.act };
     ui.step(`▸ [${i + 1}/${pb.steps.length}] ` + (s.loc ? `${a.a} “${s.loc.label}”` : a.a + (a.url ? ' ' + a.url : a.text ? ' “' + a.text + '”' : '')));
+    if (a.a === 'clickxy' || (a.a === 'click' && (!s.loc || paymentLabel.test(s.loc.label)))) {
+      return { ok: false, at: i, why: 'Manual review required', done, collected, tabId };
+    }
     if (s.loc) {
       let id = null;
       for (const delay of replayDelays) {
@@ -285,6 +290,7 @@ async function replay(c, pb, tabId, windowId, signal, ui, tabs, dbg, bannerTabs)
         signal.throwIfAborted();
         const st = await snap(tabId).catch(() => null);
         const e = st && findEl(st.els, s.loc);
+        if (a.a === 'click' && paymentLabel.test(e?.label)) break;
         if (e?.id != null) { id = e.id; break; }
       }
       if (id == null) return { ok: false, at: i, why: t('agentElNotFound') + s.loc.label, done, collected, tabId };
@@ -586,7 +592,7 @@ export async function runAuto(c, goal, signal, ui, tabs, windowId, resume = null
         r = await stepFn(c, msgs, tools, tx => ui.live(tx), signal);
         retries = 0;
       } catch (e) {
-        if (signal.aborted) throw e;
+        if (signal.aborted || e.code === "tooLarge") throw e;
         if (!e.status || e.status >= 500 || e.status === 429 || e.code === 'serverStream' || e.code === 'emptyReply' || e.code === 'network') {
           if (++retries > 6) { ui.error(t('agentBusy')); return; }
           ui.step(`… ${t('agentRetry')} (${retries}/6)`);
@@ -699,6 +705,18 @@ export async function runAuto(c, goal, signal, ui, tabs, windowId, resume = null
         }
 
         const targetEl = state.els.find(e => e.id === a.id);
+        const label = String(targetEl?.label || '').slice(0, 240);
+        const payment = a.a === 'click' && paymentLabel.test(String(targetEl?.label || ''));
+        if (payment || a.a === "clickxy") {
+          const message = a.a === "clickxy"
+            ? (pt ? 'Autorizar clique sem identificar o botão? ' : 'Approve click on an unidentified control? ') + a.x + ', ' + a.y
+            : (pt ? 'Autorizar esta ação de compra ou pagamento? ' : 'Approve this purchase or payment action? ') + label;
+          if (!ui.approve || !(await ui.approve(message))) {
+            ui.error(pt ? 'Ação não autorizada.' : 'Action not approved.');
+            return;
+          }
+          signal.throwIfAborted();
+        }
         const clickKey = a.a === 'clickxy'
           ? `xy:${Math.round(a.x / 20)}:${Math.round(a.y / 20)}`
           : a.a === 'click'

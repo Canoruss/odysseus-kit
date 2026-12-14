@@ -294,6 +294,19 @@ function sendAgent(goal, resume = null) {
     const timer = setInterval(render, 1000);
     render();
     const ui = {
+      approve(text) {
+        clearLive();
+        return new Promise(resolve => {
+          const box = el('article', 'message assistant'), row = el('div', 'review-actions');
+          const finish = v => { box.remove(); signal.removeEventListener('abort', onAbort); resolve(v); };
+          const onAbort = () => finish(false);
+          box.append(el('div', 'body', text), row);
+          row.append(button(lang() === 'pt-PT' ? 'Autorizar' : 'Approve', () => finish(true), 'primary'), button(lang() === 'pt-PT' ? 'Recusar' : 'Deny', () => finish(false)));
+          if (signal.aborted) return finish(false);
+          signal.addEventListener('abort', onAbort, { once: true });
+          log.append(box); keep(); announce(text);
+        });
+      },
       progress(n) { step = n; render(); },
       live(text) { if (!liveNode) { liveNode = el('article', 'message assistant'); liveNode.append(el('div', 'body streaming', '')); log.append(liveNode); } liveNode.lastChild.textContent = text || '…'; keep(); },
       step(text) { clearLive(); addNote(text); keep(); },
@@ -487,6 +500,7 @@ setHost(); restoreView(); sync(); loadModels(); loadAgentModels(); await restore
     const h = await getHandle();
     const ui = (msg, label, fn) => { notice(msg); if (label) $('notice').append(' ', button(label, fn)); };
     if (!h) { ui(m.version, t('u_on'), () => chrome.runtime.openOptionsPage()); return; }
+    try { await applyUpdate(m, false); return; } catch (e) { if (e.message !== 'permission') { ui(t('u_fail') + ': ' + e.message); return; } }
     ui(m.version, t('u_btn') + ' ' + m.version, async () => { try { await applyUpdate(m, true); } catch (e) { ui(t('u_fail') + ': ' + e.message); } });
   } catch {}
 })();

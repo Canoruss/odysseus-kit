@@ -212,7 +212,7 @@ const messages = {
   u_on2: ['Update folder selected', 'Pasta de atualização selecionada'],
   u_bad: ['That folder is not the Odysseus extension.', 'Essa pasta não é a extensão Odysseus.'],
   u_fail: ['Update failed', 'A atualização falhou'],
-  u_hint: ['Select the extension folder. Confirm each update in the panel. Remote updates require HTTPS.', 'Escolhe a pasta da extensão. Confirma cada atualização no painel. As atualizações remotas exigem HTTPS.'],
+  u_hint: ['Select the extension folder. Updates install automatically when the panel opens with write access. Remote updates require HTTPS.', 'Escolhe a pasta da extensão. Com permissão de escrita, a atualização é automática ao abrir o painel. As atualizações remotas exigem HTTPS.'],
   unknown: ['The operation could not be completed. Try again.', 'Não foi possível concluir a operação. Tenta de novo.']
 };
 export function lang() { return chrome.i18n.getUILanguage().toLowerCase().startsWith('pt') ? 'pt-PT' : 'en'; }
