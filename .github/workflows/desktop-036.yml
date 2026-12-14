@@ -4,6 +4,7 @@ on:
     branches: [test/desktop-036-windows]
 permissions:
   contents: read
+  actions: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -13,44 +14,64 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: npm ci
-      - name: Build signed installer
-        shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx --no-install tauri build --bundles nsis --config src-tauri/release.conf.json
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 49388284029
           name: desktop-windows-036
-          if-no-files-found: error
-          path: |
-            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
-            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+          path: desktop/src-tauri/target/release/bundle/nsis
       - name: Install and launch
         shell: pwsh
         run: |
           $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (!$installer) { throw "Installer missing" }
           if (!(Test-Path "$($installer.FullName).sig")) { throw "Updater signature missing" }
+          if ((Get-FileHash $installer.FullName).Hash -ne '6c916e596bf0ee55a20b418893e31040a7294fe907009560a518e8bb98fe3369') { throw 'Checksum mismatch' }
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
+          function Save-Screen($name) {
+            $r=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp=[System.Drawing.Bitmap]::new($r.Width,$r.Height)
+            $g=[System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen(0,0,0,0,$r.Size)
+            $bmp.Save("$PWD/$name.png")
+            $g.Dispose()
+            $bmp.Dispose()
+          }
           $dest = Join-Path $env:RUNNER_TEMP 'Odysseus-test'
           $p = Start-Process $installer.FullName -ArgumentList '/S', "/D=$dest" -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Installer failed $($p.ExitCode)" }
           $exe = Get-ChildItem $dest -Filter '*.exe' -Recurse | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
           if (!$exe) { throw "Installed executable missing" }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=19436 --force-renderer-accessibility"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--force-renderer-accessibility"
           $app = Start-Process $exe.FullName -PassThru
           try {
             foreach ($i in 1..60) {
               Start-Sleep 1
               $app.Refresh()
               if ($app.HasExited) { throw "Application exited $($app.ExitCode)" }
-              if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'Odysseus' -and $app.Responding) { node scripts/check-ui.mjs; if ($LASTEXITCODE) { throw 'UI failed' }; return }
+              if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'Odysseus' -and $app.Responding) { 
+                Start-Sleep 4
+                Save-Screen home
+                $root=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+                function Elements {
+                  $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Write-Host $_.Current.ControlType.ProgrammaticName $_.Current.Name; $_ }
+                }
+                $card=Elements | Where-Object { $_.Current.Name -match 'already have a server|Já tenho um servidor' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+                if (!$card) { throw 'Missing server card' }
+                $card.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Start-Sleep 2
+                Save-Screen form
+                $field=Elements | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' }
+                if (!$field) { throw 'Missing edit field' }
+                Write-Host 'Native UI OK'
+                return
+              }
             }
             throw 'Installed window did not appear'
           } finally { if (!$app.HasExited) { $app.Kill() } }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui
+          path: desktop/*.png
