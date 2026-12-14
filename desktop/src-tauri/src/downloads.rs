@@ -203,7 +203,7 @@ mod tests {
         check(|d, p| {
             std::fs::write(p.join("x"), b"first").unwrap();
             for i in 1..10000 {
-                std::fs::hard_link(p.join("x"), p.join(format!("x ({i})"))).unwrap();
+                std::fs::File::create_new(p.join(format!("x ({i})"))).unwrap();
             }
             assert_eq!(d.reserve("a", p, Path::new("x")), None);
         })
