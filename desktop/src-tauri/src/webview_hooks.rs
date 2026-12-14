@@ -84,13 +84,17 @@ pub fn show(app: &AppHandle, toggle: bool) {
     }
 }
 
-pub fn notice(app: &AppHandle, title: &str, body: &str) {
-    let _ = app.notification().builder().title(title).body(body).show();
+pub fn notice(app: &AppHandle, title: &str, body: &str) -> bool {
+    app.notification().builder().title(title).body(body).show().is_ok()
 }
 
-pub fn background_notice(w: &WebviewWindow, title: &str, body: &str) {
+pub fn background_notice(w: &WebviewWindow, title: &str, body: &str) -> bool {
+    // Let the WebView handle immediate submission failures. Foreground alerts
+    // are intentionally consumed to avoid duplicates.
     if !w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false) {
-        notice(w.app_handle(), title, body);
+        notice(w.app_handle(), title, body)
+    } else {
+        true
     }
 }
 
@@ -153,7 +157,11 @@ pub fn act(app: &AppHandle, id: &str) {
         }
         "autostart" => {
             let mgr = app.autolaunch();
-            let next = !mgr.is_enabled().unwrap_or(false);
+            let Ok(enabled) = mgr.is_enabled() else {
+                notice(app, "Odysseus", "Falha ao consultar o arranque automático / Could not read autostart setting");
+                return;
+            };
+            let next = !enabled;
             let ok = if next { mgr.enable() } else { mgr.disable() }.is_ok();
             if ok {
                 notice(
@@ -165,6 +173,8 @@ pub fn act(app: &AppHandle, id: &str) {
                         "Arranque automático desativado / Autostart disabled"
                     },
                 );
+            } else {
+                notice(app, "Odysseus", "Falha ao alterar o arranque automático / Could not change autostart setting");
             }
         }
         "new-chat" => trigger_new_chat(app),
@@ -206,8 +216,7 @@ pub fn hooks(w: &WebviewWindow, offline: Url) -> tauri::Result<()> {
                 &window,
                 notification.title().as_deref().unwrap_or("Odysseus"),
                 notification.body().as_deref().unwrap_or(""),
-            );
-            true
+            )
         });
     })
 }
@@ -251,14 +260,15 @@ pub fn hooks(w: &WebviewWindow, offline: Url) -> tauri::Result<()> {
             let _ = v.add_NotificationReceived(
                 &NotificationReceivedEventHandler::create(Box::new(move |_, args| {
                     if let Some(args) = args {
-                        args.SetHandled(true)?;
                         let n = args.Notification()?;
                         let mut t = PWSTR::null();
                         n.Title(&mut t)?;
                         let title = take_pwstr(t);
                         let mut b = PWSTR::null();
                         n.Body(&mut b)?;
-                        background_notice(&window, &title, &take_pwstr(b));
+                        if background_notice(&window, &title, &take_pwstr(b)) {
+                            args.SetHandled(true)?;
+                        }
                     }
                     Ok(())
                 })),
@@ -287,7 +297,7 @@ pub fn handle_cli_args(app: &AppHandle, argv: &[String]) {
         trigger_new_chat(app);
     } else if argv.iter().any(|a| a == "--update" || a.starts_with("odysseus://update")) {
         act(app, "update");
-    } else {
+    } else if !argv.iter().any(|a| a == "--minimized") {
         show(app, false);
     }
 }

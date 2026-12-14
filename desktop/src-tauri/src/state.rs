@@ -119,29 +119,6 @@ pub fn app_origin_ok(app: &AppHandle, url: &Url) -> bool {
     local_page(url)
 }
 
-pub fn unique_download_path(dir: &std::path::Path, file_name: &std::ffi::OsStr) -> PathBuf {
-    let candidate = dir.join(file_name);
-    if !candidate.exists() {
-        return candidate;
-    }
-    let stem = candidate
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("download");
-    let ext = candidate.extension().and_then(|e| e.to_str());
-    for i in 1..10_000 {
-        let next_name = match ext {
-            Some(e) if !e.is_empty() => format!("{stem} ({i}).{e}"),
-            _ => format!("{stem} ({i})"),
-        };
-        let next_path = dir.join(next_name);
-        if !next_path.exists() {
-            return next_path;
-        }
-    }
-    candidate
-}
-
 /// Self-updater is supported on Windows (NSIS) and Linux AppImage ($APPIMAGE set),
 /// whereas Linux .deb packages are updated via apt/dpkg.
 pub fn can_self_update() -> bool {

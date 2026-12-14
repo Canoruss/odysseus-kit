@@ -3,7 +3,7 @@
 T.pt={
  sub:'O seu assistente de IA, no seu próprio servidor.',have:'Já tenho um servidor',have_d:'Ligar a um Odysseus que já está a funcionar.',none:'Não tenho servidor',none_d:'Guia para instalar o seu, passo a passo.',
  back:'Voltar',next:'Continuar',
- h_have:'Ligar ao seu servidor',h_have_d:'Escreva o endereço (IP ou nome) do seu Odysseus. A app confirma primeiro que está a funcionar.',addr:'Endereço do servidor',ph:'192.168.X.Y:7860  ou  o-meu-servidor.ts.net',verify:'Verificar e ligar',checking:'A verificar…',
+ h_have:'Ligar ao seu servidor',h_have_d:'Escreva o endereço (IP ou nome) do seu Odysseus. A app confirma primeiro que está a funcionar.',addr:'Endereço do servidor',ph:'192.168.X.Y:7860  ou  o-meu-servidor.ts.net',verify:'Verificar e ligar',checking:'A verificar…',e_save:'Não foi possível guardar o endereço. Tente novamente.',
  e_invalid:'Endereço inválido. Exemplo: 192.168.X.Y:7860',e_unreachable:'Não foi possível ligar. Confirme o endereço, a porta e se o servidor está ligado (e o Tailscale/VPN, se usar).',e_not_odysseus:'Respondeu, mas não parece ser um Odysseus. Confirme a porta.',
  ok:'Odysseus encontrado. A abrir…',insecure:'Ligação sem HTTPS: o ditado por voz e as notificações só funcionam com HTTPS (por exemplo com Tailscale) ou em localhost.',
  where_ip:'Onde encontro o IP?',w_ts:'Tailscale',w_lan:'Rede de casa',w_cloud:'Servidor na nuvem',
@@ -37,7 +37,7 @@ T.pt={
 T.en={
  sub:'Your AI assistant, on your own server.',have:'I already have a server',have_d:'Connect to an Odysseus that is already running.',none:'I don\'t have a server',none_d:'Step-by-step guide to set up your own.',
  back:'Back',next:'Continue',
- h_have:'Connect to your server',h_have_d:'Enter the address (IP or name) of your Odysseus. The app checks it works first.',addr:'Server address',ph:'192.168.X.Y:7860  or  my-server.ts.net',verify:'Check and connect',checking:'Checking…',
+ h_have:'Connect to your server',h_have_d:'Enter the address (IP or name) of your Odysseus. The app checks it works first.',addr:'Server address',ph:'192.168.X.Y:7860  or  my-server.ts.net',verify:'Check and connect',checking:'Checking…',e_save:'Could not save the address. Please try again.',
  e_invalid:'Invalid address. Example: 192.168.X.Y:7860',e_unreachable:'Could not connect. Check the address, the port and that the server is on (and Tailscale/VPN, if you use one).',e_not_odysseus:'Something answered, but it does not look like Odysseus. Check the port.',
  ok:'Odysseus found. Opening…',insecure:'Connection without HTTPS: voice dictation and notifications only work over HTTPS (for example with Tailscale) or on localhost.',
  where_ip:'Where do I find the IP?',w_ts:'Tailscale',w_lan:'Home network',w_cloud:'Cloud server',
@@ -117,8 +117,36 @@ function command(){const adm=(keys._admin||'admin')||'admin';const tz=payload().
  return `cat > ~/odysseus-keys.json <<'ODYSSEUS_KEYS'\n${JSON.stringify(payload(),null,2)}\nODYSSEUS_KEYS\nchmod 600 ~/odysseus-keys.json\n[ -d odysseus-kit ] || git clone https://github.com/Canoruss/odysseus-kit\nbash odysseus-kit/install/install.sh --keys-file ~/odysseus-keys.json --admin-user ${adm}${tz?' --timezone '+tz:''}${mode=='pc'?' --local':''}\nhistory -c`}
 function showCmd(){const e=document.getElementById('cmd');if(e)e.textContent=command()}
 async function copyCmd(){try{await navigator.clipboard.writeText(command())}catch(e){const r=document.createRange();r.selectNode(document.getElementById('cmd'));getSelection().removeAllRanges();getSelection().addRange(r);document.execCommand('copy')}const b=document.getElementById('cb');b.textContent=tr('copied');setTimeout(()=>b.textContent=tr('copy'),1500)}
-async function verify(){const v=document.getElementById('addr').value;const o=document.getElementById('vm'),b=document.getElementById('vb');b.disabled=true;o.innerHTML=`<div class="msg info">${tr('checking')}</div>`;
- try{const r=await inv('check_server',{input:v});o.innerHTML=`<div class="msg ok">${tr('ok')}</div>`+(r.secure?'':`<div class="msg warn">${tr('insecure')}</div>`);setTimeout(()=>inv('save_server',{url:r.url}),r.secure?600:2600)}
- catch(e){const k=String(e);o.innerHTML=`<div class="msg bad">${tr(k=='invalid'?'e_invalid':k=='not_odysseus'?'e_not_odysseus':'e_unreachable')}</div>`;b.disabled=false}}
+async function verify(){
+ const addr=document.getElementById('addr'),b=document.getElementById('vb'),o=document.getElementById('vm');
+ if(!addr||b.disabled)return;
+ const v=addr.value;
+ b.disabled=true;
+ o.innerHTML=`<div class="msg info">${tr('checking')}</div>`;
+ function current(){
+  if(!addr.isConnected)return false;
+  if(addr.value===v)return true;
+  b.disabled=false;
+  o.innerHTML='';
+  return false;
+ }
+ function fail(key){
+  o.innerHTML=`<div class="msg bad">${tr(key)}</div>`;
+  b.disabled=false;
+ }
+ try{
+  const r=await inv('check_server',{input:v});
+  if(!current())return;
+  o.innerHTML=`<div class="msg ok">${tr('ok')}</div>`+(r.secure?'':`<div class="msg warn">${tr('insecure')}</div>`);
+  setTimeout(async()=>{
+   if(!current())return;
+   addr.disabled=true;
+   try{await inv('save_server',{url:r.url})}
+   catch(e){addr.disabled=false;fail('e_save')}
+  },r.secure?600:2600);
+ }catch(e){
+  if(current())fail(String(e)=='invalid'?'e_invalid':String(e)=='not_odysseus'?'e_not_odysseus':'e_unreachable');
+ }
+}
 (async()=>{try{info=await inv('app_info')}catch(e){}if(info.server&&new URLSearchParams(location.search).get('change')==null){}render()})();
 </script>

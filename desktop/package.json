@@ -1,6 +1,6 @@
 {
   "name": "odysseus-desktop",
-  "version": "0.3.0",
+  "version": "0.3.6",
   "description": "Cliente desktop para o Odysseus",
   "scripts": {
     "build": "tauri build"

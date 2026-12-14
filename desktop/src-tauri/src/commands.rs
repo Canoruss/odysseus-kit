@@ -8,6 +8,40 @@ use tauri_plugin_updater::UpdaterExt;
 use crate::state::{can_self_update, cfg_file, valid_server, St, REPO_URL, UPDATE_URL};
 use crate::webview_hooks::{external, go_local, open_update_window};
 
+// Keep only the overlap needed for matches across HTTP chunks.
+fn scan_marker(tail: &mut Vec<u8>, chunk: &[u8], marker: &[u8], ignore_case: bool) -> bool {
+    assert!(!marker.is_empty());
+    for block in chunk.chunks(16384) {
+        tail.extend_from_slice(block);
+        if tail.windows(marker.len()).any(|w| {
+            if ignore_case {
+                w.eq_ignore_ascii_case(marker)
+            } else {
+                w == marker
+            }
+        }) {
+            return true;
+        }
+        let discard = tail.len().saturating_sub(marker.len() - 1);
+        tail.drain(..discard);
+    }
+    false
+}
+
+async fn response_contains(mut response: reqwest::Response, marker: &[u8], ignore_case: bool) -> bool {
+    let mut tail = Vec::with_capacity(16384 + marker.len());
+    let mut found = false;
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                found = found || scan_marker(&mut tail, &chunk, marker, ignore_case);
+            }
+            Ok(None) => return found,
+            Err(_) => return false,
+        }
+    }
+}
+
 #[tauri::command]
 pub fn app_info(app: AppHandle, st: State<'_, St>) -> Value {
     let autostart = app
@@ -75,7 +109,7 @@ pub async fn check_server(st: State<'_, St>, input: String) -> Result<Value, Str
             continue;
         };
         let final_url = root.url().clone();
-        let body = root.text().await.unwrap_or_default().to_lowercase();
+        let branded = response_contains(root, b"odysseus", true).await;
         let health = match url.join("/api/health") {
             Ok(health_url) => match st
                 .http
@@ -85,13 +119,13 @@ pub async fn check_server(st: State<'_, St>, input: String) -> Result<Value, Str
                 .await
             {
                 Ok(r) if r.status().is_success() => {
-                    r.text().await.unwrap_or_default().contains("healthy")
+                    response_contains(r, b"healthy", false).await
                 }
                 _ => false,
             },
             Err(_) => false,
         };
-        if health || body.contains("odysseus") {
+        if health || branded {
             let mut base = url.clone();
             if final_url.origin() == url.origin() || final_url.origin().is_tuple() {
                 base = Url::parse(&final_url.origin().ascii_serialization()).unwrap_or(url);

@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod commands;
+mod downloads;
 mod state;
 mod webview_hooks;
 
@@ -18,9 +19,9 @@ use commands::{
     app_info, check_server, check_update, close_win, forget_server, install_update, open_link,
     open_update, retry_server, save_server, set_autostart, test_key, update_progress,
 };
-use state::{app_origin_ok, can_self_update, load_server, local_url, unique_download_path, St};
+use state::{app_origin_ok, can_self_update, load_server, local_url, St};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
-use webview_hooks::{act, external, handle_cli_args, hide_to_tray, hooks, open_update_window, set_webview_low_memory, show, SETTINGS_JS};
+use webview_hooks::{notice, act, external, handle_cli_args, hide_to_tray, hooks, open_update_window, set_webview_low_memory, show, SETTINGS_JS};
 
 fn main() {
     tauri::Builder::default()
@@ -92,6 +93,7 @@ fn main() {
             let nav_app = handle.clone();
             let perm_app = handle.clone();
             let dl_app = handle.clone();
+            let downloads = std::sync::Mutex::new(downloads::Downloads::default());
             let start_minimized = std::env::args().any(|arg| arg == "--minimized");
             let window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -129,19 +131,30 @@ fn main() {
                         NewWindowResponse::Deny
                     })
                     .on_download(move |_, event| {
-                        if let tauri::webview::DownloadEvent::Requested { destination, .. } = event
-                        {
-                            let p = dl_app.path();
-                            if let (Ok(dir), Some(name)) = (
-                                p.download_dir()
-                                    .or_else(|_| p.home_dir().map(|h| h.join("Downloads"))),
-                                destination.file_name().map(|n| n.to_os_string()),
-                            ) {
-                                if std::fs::create_dir_all(&dir).is_err() {
+                        use tauri::webview::DownloadEvent;
+                        match event {
+                            DownloadEvent::Requested { url, destination, .. } => {
+                                let p = dl_app.path();
+                                let path = p.download_dir()
+                                    .or_else(|_| p.home_dir().map(|h| h.join("Downloads")))
+                                    .ok()
+                                    .and_then(|dir| downloads.lock().ok()?.reserve(url.as_str(), &dir, destination));
+                                if let Some(path) = path {
+                                    *destination = path;
+                                } else {
+                                    notice(&dl_app, "Odysseus", "Destino indisponível / Destination unavailable");
                                     return false;
                                 }
-                                *destination = unique_download_path(&dir, &name);
                             }
+                            DownloadEvent::Finished { url, success, .. } => {
+                                if let Ok(mut active) = downloads.lock() {
+                                    active.finish(url.as_str());
+                                }
+                                if !success {
+                                    notice(&dl_app, "Odysseus", "Transferência falhou / Download failed");
+                                }
+                            }
+                            _ => {}
                         }
                         true
                     })
